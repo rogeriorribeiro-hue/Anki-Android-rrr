@@ -94,9 +94,9 @@ class NoteEditorActivity :
     val isPreviewerVisible: Boolean
         get() = binding.previewerFrameLayout?.isVisible == true
 
-    /** Whether this layout contains a previewer pane (split layouts only); never changes at runtime. */
+    /** AnkiRoger opens notes in a single editor pane on all screen sizes. */
     val hasPreviewerPane: Boolean
-        get() = previewerFrame != null
+        get() = false
 
     @VisibleForTesting
     internal lateinit var binding: ActivityNoteEditorBinding

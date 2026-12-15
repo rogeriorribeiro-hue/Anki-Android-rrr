@@ -34,6 +34,9 @@
         android:title="@string/note_editor_capitalize"
         ankidroid:showAsAction="never"/>
     <item
+        android:id="@+id/action_visual_note_editor"
+        android:title="@string/ankiroger_note_details"/>
+    <item
         android:id="@+id/action_toolbar_layout"
         android:title="@string/note_editor_toolbar_layout"
         ankidroid:showAsAction="never"/>

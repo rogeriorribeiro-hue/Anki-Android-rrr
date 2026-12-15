@@ -1,0 +1,41 @@
+name: Compilar AnkiRoger
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ankiroger-online-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MINIFY_ENABLED: "false"
+    steps:
+      - name: Obter o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preparar Java 21
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: jetbrains
+          java-version: "21"
+      - name: Preparar cache do Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+      - name: Instalar o SDK
+        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
+      - name: Compilar o APK ARM64 sem assinatura
+        run: ./gradlew :AnkiDroid:assembleFullRelease --console=plain -PabiFilter=arm64-v8a -PankirogerUnsignedRelease=true
+      - name: Disponibilizar o APK para assinatura no PC
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: AnkiRoger-arm64-sem-assinatura
+          path: AnkiDroid/build/outputs/apk/full/release/*arm64-v8a*.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__EDITOR_NONCE__'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui,sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: CanvasText; background: Canvas; }
+  [hidden] { display: none !important; }
+  header { position: sticky; top: 0; z-index: 2; padding: 6px 10px; background: Canvas; border-bottom: 1px solid GrayText; }
+  .row { display: flex; align-items: center; gap: 2px; }
+  #tools { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+  #tools > * { flex: 0 0 auto; }
+  button, select, input { font: inherit; min-height: 42px; }
+  button, select { border: 0; border-radius: 5px; padding: 4px 8px; background: Canvas; color: CanvasText; }
+  button[aria-pressed=true] { background: color-mix(in srgb, Highlight 16%, Canvas); }
+  .icon { min-width: 42px; font-size: 1.1rem; font-variant-emoji: text; }
+  input[type=color] { width: 38px; border: 0; background: Canvas; padding: 8px; }
+  #fields { padding: 12px; display: grid; gap: 12px; }
+  section { border: 1px solid GrayText; border-radius: 9px; }
+  section.active { border-color: Highlight; box-shadow: inset 0 0 0 1px Highlight; }
+  .field-label { display: block; padding: 9px 12px 0; font-size: .875rem; font-weight: 600; }
+  .visual, .source { display: block; width: 100%; min-height: 4.5em; padding: 9px 12px 12px; margin: 0; border: 0; outline: none; background: transparent; color: inherit; }
+  .visual { overflow-wrap: anywhere; scroll-margin-top: 4em; }
+  .visual img { max-width: 100%; height: auto; }
+  .visual:empty::before { content: attr(data-placeholder); color: GrayText; pointer-events: none; }
+  .retained-content { display: inline-block; padding: 2px 5px; border: 1px solid GrayText; border-radius: 4px; }
+  .source { font: .95rem ui-monospace,monospace; resize: vertical; min-height: 8em; }
+  dialog { max-width: calc(100% - 18px); width: 28em; }
+  dialog form, dialog label { display: grid; gap: 8px; }
+  .error { color: #be3030; }
+</style>
+<header>
+  <div class="row">
+    <div id="tools" class="row" aria-label="Formatação">
+      <button class="icon" data-command="bold" aria-label="Negrito"><b>B</b></button>
+      <button class="icon" data-command="italic" aria-label="Itálico"><i>I</i></button>
+      <button class="icon" data-command="underline" aria-label="Sublinhar"><u>U</u></button>
+      <button class="icon" id="font" aria-label="Aplicar cor do texto"><u>A</u></button>
+      <input id="font-color" type="color" value="#165fb5" aria-label="Escolher cor do texto">
+      <button class="icon" id="mark" aria-label="Aplicar marca-texto">🖍︎</button>
+      <input id="mark-color" type="color" value="#fff680" aria-label="Escolher cor do destaque">
+      <button class="icon" data-command="removeFormat" aria-label="Limpar formatação">⌫</button>
+      <select id="clear" aria-label="Escolher formatação para remover">
+        <option value="">⌫</option>
+        <option value="color">Cor do texto</option>
+        <option value="background-color">Marca-texto</option>
+        <option value="bold">Negrito</option>
+        <option value="italic">Itálico</option>
+        <option value="underline">Sublinhado</option>
+      </select>
+      <button class="icon" data-command="insertUnorderedList" aria-label="Lista com pontos">☷</button>
+      <button class="icon" data-command="insertOrderedList" aria-label="Lista numerada">1≡</button>
+      <select id="align" aria-label="Alinhamento">
+        <option value="">≡</option>
+        <option value="justifyLeft">Esquerda</option>
+        <option value="justifyCenter">Centralizado</option>
+        <option value="justifyRight">Direita</option>
+        <option value="justifyFull">Justificado</option>
+      </select>
+      <button class="icon" data-command="indent" aria-label="Aumentar recuo">⇥</button>
+      <button class="icon" data-command="outdent" aria-label="Diminuir recuo">⇤</button>
+      <button class="icon" id="link" aria-label="Inserir ou editar link">🔗︎</button>
+      <button class="icon" id="unlink" aria-label="Remover link">⛓︎</button>
+      <button class="icon" id="cloze" aria-label="Omissão" hidden>{…}</button>
+      <select id="more" aria-label="Mais opções de formatação">
+        <option value="">⋯</option>
+        <option value="block">Bloco de código</option>
+        <option value="inline">Código em linha</option>
+        <option value="line">Linha divisória</option>
+      </select>
+    </div>
+    <button class="icon" id="attach" type="button" aria-label="Anexar ou gravar áudio">📎︎</button>
+    <button id="visual-mode" type="button" aria-pressed="true">Visual</button>
+    <button id="html-mode" type="button" aria-pressed="false">HTML</button>
+  </div>
+</header>
+<main id="fields"></main>
+<template id="field-template">
+  <section>
+    <div class="field-label"></div>
+    <div class="visual" role="textbox" aria-multiline="true" contenteditable="true" data-placeholder="Toque para editar"></div>
+    <textarea class="source" spellcheck="false" hidden></textarea>
+  </section>
+</template>
+<dialog id="link-dialog">
+  <form id="link-form" novalidate>
+    <label>Texto visível <input id="link-text" type="text"></label>
+    <label>Endereço <input id="link-url" type="url" placeholder="https://exemplo.com"></label>
+    <span class="error" id="link-error" role="alert"></span>
+    <div class="row"><button type="submit">Aplicar link</button><button id="cancel-link" type="button">Cancelar</button></div>
+  </form>
+</dialog>
+<script nonce="__EDITOR_NONCE__">
+  "use strict";
+  const byId = id => document.getElementById(id);
+  let field;
+  let source;
+  const tools = byId("tools");
+  const fields = byId("fields");
+  let records = [];
+  let active;
+  let generation = 0;
+  let selection = null;
+  let currentLink = null;
+  let nextCloze = 0;
+
+  function safeLink(value) {
+    if (!value) return null;
+    const trimmed = value.trim();
+    return /^(https?:\/\/|mailto:|#)/i.test(trimmed) ? trimmed : null;
+  }
+
+  function makeInert(html, retainedContent) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    for (const element of template.content.querySelectorAll("*")) {
+      for (const {name} of Array.from(element.attributes)) {
+        if (/^on|^(id|name|contenteditable|autofocus|srcdoc|srcset|ping|action|formaction|is|data-editor-src|data-editor-content)$/i.test(name)) {
+          // Embedded content is retained below as inert source rather than rendered.
+          if (element.closest("svg,math,audio,video")) continue;
+          element.removeAttribute(name);
+        }
+      }
+    }
+    for (const element of template.content.querySelectorAll(
+      "script,style,link,meta,base,iframe,frame,object,embed,form,button,input,select,textarea,template,svg,math,audio,video"
+    )) {
+      if (!template.content.contains(element)) continue;
+      if (retainedContent && element.matches("svg,math,audio,video")) {
+        const id = String(retainedContent.size);
+        retainedContent.set(id, element.outerHTML);
+        const placeholder = document.createElement("span");
+        placeholder.className = "retained-content";
+        placeholder.contentEditable = "false";
+        placeholder.dataset.editorContent = id;
+        placeholder.textContent = {
+          svg: "Imagem vetorial", math: "Equação", audio: "Áudio", video: "Vídeo",
+        }[element.localName];
+        element.replaceWith(placeholder);
+      } else {
+        element.remove();
+      }
+    }
+    for (const element of template.content.querySelectorAll("*")) {
+      if (element.hasAttribute("href") && !safeLink(element.getAttribute("href"))) element.removeAttribute("href");
+      if (element.tagName === "IMG") {
+        const src = element.getAttribute("src") || "";
+        element.dataset.editorSrc = src;
+        if (/^[^/:?#\\]+$/.test(src)) {
+          let filename = src;
+          try { filename = decodeURIComponent(src); } catch (_) {}
+          element.src = "/media/" + encodeURIComponent(filename);
+        } else if (!/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)) {
+          element.removeAttribute("src");
+          if (!element.alt) element.alt = "Imagem";
+        }
+      } else {
+        element.removeAttribute("src");
+      }
+    }
+    return template.content;
+  }
+
+  function renderedHtml(record) {
+    const copy = record.field.cloneNode(true);
+    for (const image of copy.querySelectorAll("img[data-editor-src]")) {
+      image.setAttribute("src", image.dataset.editorSrc);
+      delete image.dataset.editorSrc;
+    }
+    for (const placeholder of copy.querySelectorAll("[data-editor-content]")) {
+      const template = document.createElement("template");
+      template.innerHTML = record.retainedContent.get(placeholder.dataset.editorContent) || "";
+      placeholder.replaceWith(template.content);
+    }
+    return copy.innerHTML;
+  }
+
+  function readDraft(record = active) {
+    if (record.htmlMode) {
+      return record.source.value === record.sourceBaseline ? record.original : record.source.value;
+    }
+    return record.field.innerHTML === record.renderedBaseline ? record.original : renderedHtml(record);
+  }
+
+  function notify(action, record, extra = {}) {
+    window.editorDraft?.postMessage(JSON.stringify({action, generation, index: record.index, ...extra}));
+  }
+
+  function sendDraft(record = active) {
+    if (record) notify("edit", record, {html: readDraft(record)});
+  }
+
+  function updateModeButtons() {
+    tools.inert = !active || active.htmlMode;
+    tools.style.opacity = tools.inert ? ".45" : "";
+    byId("visual-mode").setAttribute("aria-pressed", String(Boolean(active && !active.htmlMode)));
+    byId("html-mode").setAttribute("aria-pressed", String(Boolean(active?.htmlMode)));
+  }
+
+  function activate(record) {
+    if (active === record) return;
+    active?.row.classList.remove("active");
+    active = record;
+    field = record.field;
+    source = record.source;
+    record.row.classList.add("active");
+    selection = null;
+    updateModeButtons();
+  }
+
+  function showMode(record, showHtml, draft) {
+    record.htmlMode = showHtml;
+    record.field.hidden = showHtml;
+    record.source.hidden = !showHtml;
+    record.original = draft;
+    if (showHtml) {
+      record.source.value = draft;
+      record.sourceBaseline = record.source.value;
+    } else {
+      record.retainedContent.clear();
+      record.field.replaceChildren(makeInert(draft, record.retainedContent));
+      record.renderedBaseline = record.field.innerHTML;
+    }
+    if (active === record) {
+      selection = null;
+      updateModeButtons();
+    }
+  }
+
+  window.loadNote = (items, clozeNumber, noteGeneration) => {
+    generation = noteGeneration;
+    nextCloze = clozeNumber;
+    byId("cloze").hidden = !nextCloze;
+    active = null;
+    const newFields = document.createDocumentFragment();
+    records = items.map(({title, html}, index) => {
+      const row = byId("field-template").content.firstElementChild.cloneNode(true);
+      const label = row.querySelector(".field-label");
+      label.textContent = title;
+      const record = {
+        index, row, field: row.querySelector(".visual"), source: row.querySelector(".source"),
+        retainedContent: new Map(),
+      };
+      record.field.setAttribute("aria-label", title);
+      record.source.setAttribute("aria-label", title + " · HTML");
+      showMode(record, false, html);
+      for (const editor of [record.field, record.source]) {
+        editor.addEventListener("focus", () => {
+          activate(record);
+          notify("focus", record);
+        });
+        editor.addEventListener("input", () => sendDraft(record));
+      }
+      label.addEventListener("click", () => (record.htmlMode ? record.source : record.field).focus());
+      record.field.addEventListener("click", event => {
+        if (event.target.closest("a")) event.preventDefault();
+      });
+      record.field.addEventListener("paste", pasteVisual);
+      record.field.addEventListener("drop", event => event.preventDefault());
+      newFields.append(row);
+      return record;
+    });
+    fields.replaceChildren(newFields);
+    if (records.length) activate(records[0]);
+  };
+
+  window.readNote = noteGeneration => noteGeneration === generation ? records.map(record => readDraft(record)) : null;
+  window.replaceField = (noteGeneration, index, html) => {
+    const record = records[index];
+    if (noteGeneration === generation && record && readDraft(record) !== html) showMode(record, record.htmlMode, html);
+  };
+
+  function switchMode(toHtml) {
+    if (!active || active.htmlMode === toHtml) return;
+    showMode(active, toHtml, readDraft());
+    (toHtml ? source : field).focus();
+    sendDraft();
+  }
+
+  byId("visual-mode").onclick = () => switchMode(false);
+  byId("html-mode").onclick = () => switchMode(true);
+  byId("attach").onclick = () => {
+    if (active) {
+      sendDraft();
+      notify("attach", active);
+    }
+  };
+  function pasteVisual(event) {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    event.preventDefault();
+    const html = clipboard.getData("text/html");
+    if (html) {
+      const safe = document.createElement("div");
+      safe.append(makeInert(html));
+      command("insertHTML", safe.innerHTML);
+    } else {
+      command("insertText", clipboard.getData("text/plain"));
+    }
+  }
+
+  document.addEventListener("selectionchange", () => {
+    const browserSelection = window.getSelection();
+    if (active && !active.htmlMode && browserSelection.rangeCount && field.contains(browserSelection.getRangeAt(0).commonAncestorContainer)) {
+      selection = browserSelection.getRangeAt(0).cloneRange();
+    }
+  });
+
+  function restoreSelection() {
+    field.focus();
+    const browserSelection = window.getSelection();
+    if (!selection || !field.contains(selection.commonAncestorContainer)) {
+      selection = document.createRange();
+      selection.selectNodeContents(field);
+      selection.collapse(false);
+    }
+    browserSelection.removeAllRanges();
+    browserSelection.addRange(selection);
+    return browserSelection;
+  }
+
+  function command(name, value = null) {
+    if (!active || active.htmlMode) return;
+    const browserSelection = restoreSelection();
+    document.execCommand(name, false, value);
+    if (browserSelection.rangeCount) selection = browserSelection.getRangeAt(0).cloneRange();
+    sendDraft();
+  }
+
+  for (const button of tools.querySelectorAll("button")) {
+    button.title = button.getAttribute("aria-label") || "";
+    button.addEventListener("pointerdown", event => event.preventDefault());
+    if (button.dataset.command) button.onclick = () => command(button.dataset.command, button.dataset.value || null);
+  }
+  for (const [button, picker, action] of [["font", "font-color", "foreColor"], ["mark", "mark-color", "hiliteColor"]]) {
+    const color = byId(picker);
+    byId(button).onclick = () => command(action, color.value);
+    color.onchange = () => command(action, color.value);
+  }
+  byId("align").onchange = ({target}) => { if (target.value) command(target.value); target.value = ""; };
+  byId("clear").onchange = ({target}) => {
+    const style = target.value;
+    if (style === "color") command("foreColor", getComputedStyle(field).color);
+    if (style === "background-color") command("hiliteColor", "transparent");
+    if (["bold", "italic", "underline"].includes(style)) {
+      restoreSelection();
+      if (document.queryCommandState(style)) command(style);
+    }
+    target.value = "";
+  };
+  function insertInlineCode() {
+    const text = restoreSelection().toString();
+    const code = document.createElement("code");
+    code.textContent = text || "código";
+    command("insertHTML", code.outerHTML);
+  }
+  byId("more").onchange = ({target}) => {
+    if (target.value === "block") command("formatBlock", "pre");
+    if (target.value === "inline") insertInlineCode();
+    if (target.value === "line") command("insertHorizontalRule");
+    target.value = "";
+  };
+  byId("cloze").onclick = () => {
+    const text = restoreSelection().toString();
+    if (!text) return;
+    const largest = Array.from(field.textContent.matchAll(/\{\{c(\d+)::/g), match => Number(match[1]))
+      .reduce((left, right) => Math.max(left, right), 0);
+    nextCloze = Math.max(nextCloze, largest + 1);
+    command("insertText", "{{c" + nextCloze++ + "::" + text + "}}");
+  };
+
+  function selectedLink(browserSelection) {
+    const anchor = browserSelection.anchorNode;
+    const link = (anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement)?.closest("a");
+    return field.contains(link) ? link : null;
+  }
+
+  const linkDialog = byId("link-dialog");
+  byId("link").onclick = () => {
+    const browserSelection = restoreSelection();
+    currentLink = selectedLink(browserSelection);
+    byId("link-text").value = currentLink?.textContent || browserSelection.toString();
+    byId("link-url").value = currentLink?.getAttribute("href") || "";
+    byId("link-error").textContent = "";
+    linkDialog.showModal();
+    byId("link-url").focus();
+  };
+  byId("cancel-link").onclick = () => { linkDialog.close(); restoreSelection(); };
+  byId("link-form").onsubmit = event => {
+    event.preventDefault();
+    const href = safeLink(byId("link-url").value);
+    if (!href) {
+      byId("link-error").textContent = "Informe um endereço começando com https://, http:// ou mailto:.";
+      return;
+    }
+    const text = byId("link-text").value;
+    linkDialog.close();
+    if (currentLink && field.contains(currentLink)) {
+      selection.selectNode(currentLink);
+    }
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = text || href;
+    command("insertHTML", link.outerHTML);
+  };
+  byId("unlink").onclick = () => {
+    const browserSelection = restoreSelection();
+    const link = selectedLink(browserSelection);
+    if (link && browserSelection.isCollapsed) selection.selectNodeContents(link);
+    command("unlink");
+  };
+</script>
+</html>

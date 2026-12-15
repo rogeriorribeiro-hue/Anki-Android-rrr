@@ -26,6 +26,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.View.OnFocusChangeListener
+import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.WindowManager
 import android.widget.AdapterView
@@ -147,6 +148,7 @@ import com.ichi2.anki.noteeditor.Toolbar
 import com.ichi2.anki.noteeditor.Toolbar.TextFormatListener
 import com.ichi2.anki.noteeditor.Toolbar.TextWrapper
 import com.ichi2.anki.noteeditor.ToolbarLayoutDialogHost
+import com.ichi2.anki.noteeditor.VisualFieldEditor
 import com.ichi2.anki.noteeditor.data.ToolbarPreferences
 import com.ichi2.anki.observability.undoableOp
 import com.ichi2.anki.pages.ImageOcclusion
@@ -196,6 +198,7 @@ import com.ichi2.utils.title
 import dev.androidbroadcast.vbpd.viewBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import net.ankiweb.rsdroid.Backend
 import org.json.JSONArray
 import timber.log.Timber
@@ -257,6 +260,9 @@ class NoteEditorFragment :
     private var reloadRequired = false
 
     private var fieldsLayoutContainer: LinearLayout? = null
+    private var visualEditor: VisualFieldEditor? = null
+    private var showingNoteDetails = false
+    private var applyingVisualChange = false
     private var tagsDialogFactory: TagsDialogFactory? = null
     private var tagsButton: AppCompatButton? = null
     private var cardsButton: AppCompatButton? = null
@@ -625,6 +631,20 @@ class NoteEditorFragment :
         addInstanceStateToBundle(outState)
         super.onSaveInstanceState(outState)
         toolbarLayoutDialog.onSaveInstanceState(outState)
+    }
+
+    override fun onViewStateRestored(savedInstanceState: Bundle?) {
+        super.onViewStateRestored(savedInstanceState)
+        if (savedInstanceState != null) refreshVisualFields()
+    }
+
+    override fun onDestroyView() {
+        visualEditor?.let { editor ->
+            (editor.parent as? ViewGroup)?.removeView(editor)
+            editor.destroy()
+        }
+        visualEditor = null
+        super.onDestroyView()
     }
 
     private fun addInstanceStateToBundle(savedInstanceState: Bundle) {
@@ -1334,6 +1354,7 @@ class NoteEditorFragment :
     @NeedsTest("14664: 'first field must not be empty' no longer applies after saving the note")
     @KotlinCleanup("fix !! on oldNoteType/newNoteType")
     suspend fun saveNote() {
+        if (!flushVisualEditor()) return
         multimediaController.awaitMediaImports()
         if (selectedTags == null) {
             selectedTags = ArrayList(0)
@@ -1512,6 +1533,11 @@ class NoteEditorFragment :
      * Configures the main toolbar with the appropriate menu items and their visibility based on the current state.
      */
     override fun onPrepareMenu(menu: Menu) {
+        menu.findItem(R.id.action_visual_note_editor).apply {
+            isVisible = usesVisualEditor
+            title = getString(if (showingNoteDetails) R.string.ankiroger_visual_editor else R.string.ankiroger_note_details)
+        }
+        menu.findItem(R.id.action_toolbar_layout).isVisible = !usesVisualEditor
         menu.findItem(R.id.action_preview).isVisible = allowPreviewAction()
         if (addNote) {
             menu.findItem(R.id.action_copy_note).isVisible = false
@@ -1576,6 +1602,15 @@ class NoteEditorFragment :
     override fun onMenuItemSelected(item: MenuItem): Boolean {
         Timber.d("NoteEditor::onMenuItemSelected")
         when (item.itemId) {
+            R.id.action_visual_note_editor -> {
+                if (usesVisualEditor) {
+                    showingNoteDetails = !showingNoteDetails
+                    if (showingNoteDetails) ViewCompat.getWindowInsetsController(binding.root)?.hide(ime())
+                    updateEditorVisibility()
+                    requireActivity().invalidateOptionsMenu()
+                }
+                return true
+            }
             R.id.action_preview -> {
                 Timber.i("NoteEditor:: Preview button pressed")
                 if (allowPreviewAction()) {
@@ -1688,6 +1723,7 @@ class NoteEditorFragment :
     @NeedsTest("cards with a cloze notetype but no cloze in fields are previewed as empty card")
     @NeedsTest("clozes that don't start at '1' are correctly displayed")
     suspend fun performPreview() {
+        if (!flushVisualEditor()) return
         val fields = prepareNoteFields()
         val tags = selectedTags ?: mutableListOf()
 
@@ -1713,10 +1749,7 @@ class NoteEditorFragment :
      */
     fun prepareNoteFields(): MutableList<String> {
         val convertNewlines = shouldReplaceNewlines()
-
-        fun String?.toFieldText(): String = convertToHtmlNewline(this.toString(), convertNewlines)
-
-        return editFields?.mapTo(mutableListOf()) { it.fieldText.toFieldText() } ?: mutableListOf()
+        return editFields?.mapTo(mutableListOf()) { it.htmlForSave(convertNewlines) } ?: mutableListOf()
     }
 
     /**
@@ -1980,6 +2013,11 @@ class NoteEditorFragment :
                 newEditText.textSize = prefs.getInt(PREF_NOTE_EDITOR_FONT_SIZE, -1).toFloat()
             }
             newEditText.setCapitalize(prefs.getBoolean(PREF_NOTE_EDITOR_CAPITALIZE, true))
+            newEditText.doAfterTextChanged {
+                if (!applyingVisualChange) {
+                    visualEditor?.replaceField(i, newEditText.htmlForSave(shouldReplaceNewlines()))
+                }
+            }
             val mediaButton = editLineView.binding.mediaButton
             val toggleStickyButton = editLineView.binding.toggleSticky
             mediaButton.setBackgroundResource(R.drawable.ic_attachment)
@@ -2005,6 +2043,67 @@ class NoteEditorFragment :
             editLineView.isVisible = i !in indicesToHide
             fieldsLayoutContainer!!.addView(editLineView)
         }
+        refreshVisualFields()
+    }
+
+    private fun refreshVisualFields() {
+        val container = fieldsLayoutContainer ?: return
+        updateEditorVisibility()
+        if (!usesVisualEditor) return
+        val fields = editFields ?: return
+        val editor =
+            visualEditor ?: VisualFieldEditor(
+                requireContext(),
+                getColUnsafe.media.dir,
+                onFieldChange = ::applyVisualFieldValue,
+                onAttach = { index ->
+                    editFieldAt(index)?.let { field ->
+                        field.setSelection(field.length())
+                        ViewCompat.getWindowInsetsController(binding.root)?.hide(ime())
+                        showMultimediaBottomSheet()
+                        multimediaController.handleActions(index)
+                    }
+                },
+                onInputFocus = { ViewCompat.getWindowInsetsController(binding.root)?.show(ime()) },
+            ).also {
+                visualEditor = it
+                binding.visualNoteEditor.addView(it)
+            }
+        editor.setFields(
+            fields.mapIndexed { index, field ->
+                val label = (container.getChildAt(index) as FieldEditLine).name.orEmpty()
+                label to field.htmlForSave(shouldReplaceNewlines())
+            },
+            nextCloze = if (isClozeType) nextClozeIndex else 0,
+        )
+    }
+
+    private fun applyVisualFieldValue(
+        index: Int,
+        html: String,
+    ) {
+        val field = editFieldAt(index) ?: return
+        if (field.htmlForSave(shouldReplaceNewlines()) == html) return
+        applyingVisualChange = true
+        try {
+            field.setContent(html, replaceNewLine = false)
+        } finally {
+            applyingVisualChange = false
+        }
+    }
+
+    private fun updateEditorVisibility() {
+        val visual = usesVisualEditor
+        binding.visualNoteEditor.isVisible = visual && !showingNoteDetails
+        binding.noteEditorLayout.isVisible = !visual || showingNoteDetails
+        fieldsLayoutContainer?.isVisible = !visual
+    }
+
+    private suspend fun flushVisualEditor(): Boolean {
+        val editor = visualEditor?.takeIf { usesVisualEditor } ?: return true
+        if (withTimeoutOrNull(3_000) { editor.flush() } == true) return true
+        showThemedToast(requireContext(), R.string.ankiroger_editor_unavailable, shortLength = true)
+        return false
     }
 
     private fun getActionModeCallback(
@@ -2351,10 +2450,16 @@ class NoteEditorFragment :
         binding.noteEditorLayout.updateLayoutParams<MarginLayoutParams> {
             bottomMargin = toolbarHeight + bottomInsetPx
         }
+        binding.visualNoteEditor.updateLayoutParams<MarginLayoutParams> {
+            bottomMargin = bottomInsetPx
+        }
     }
 
+    private val usesVisualEditor: Boolean
+        get() = !currentNotetypeIsImageOcclusion() && VisualFieldEditor.isSupported()
+
     private fun updateToolbar() {
-        toolbar.isVisible = toolbarPreferences.isVisible
+        toolbar.isVisible = toolbarPreferences.isVisible && !usesVisualEditor
         applyBottomInset()
         if (!toolbar.isVisible) return
         toolbar.clearCustomItems()
@@ -2654,8 +2759,7 @@ class NoteEditorFragment :
     }
 
     private fun updateField(field: FieldEditText?): Boolean {
-        val fieldContent = field!!.text?.toString() ?: ""
-        val correctedFieldContent = convertToHtmlNewline(fieldContent, shouldReplaceNewlines())
+        val correctedFieldContent = field!!.htmlForSave(shouldReplaceNewlines())
         if (editorNote!!.values()[field.ord] != correctedFieldContent) {
             editorNote!!.values()[field.ord] = correctedFieldContent
             return true

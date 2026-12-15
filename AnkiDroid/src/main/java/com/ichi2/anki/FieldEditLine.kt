@@ -136,6 +136,7 @@ class FieldEditLine : FrameLayout {
             state = super.onSaveInstanceState(),
             name = _name,
             content = binding.editText.text?.toString(),
+            originalHtml = binding.editText.unchangedHtml,
             ord = binding.editText.ord,
             expansionState = expansionState,
             selectionStart = binding.editText.selectionStart,
@@ -150,6 +151,7 @@ class FieldEditLine : FrameLayout {
         super.onRestoreInstanceState(state.superState)
         name = state.name
         setContent(state.content, replaceNewline = false)
+        binding.editText.restoreOriginalHtml(state.originalHtml)
         // put the cursor/selection back where it was, ignoring stale out of range values
         val textLength = binding.editText.text?.length ?: 0
         if (state.selectionStart in 0..textLength && state.selectionEnd in 0..textLength) {
@@ -167,6 +169,7 @@ class FieldEditLine : FrameLayout {
         val state: Parcelable?,
         val name: String?,
         val content: String?,
+        val originalHtml: String?,
         val ord: Int,
         val expansionState: ExpansionState,
         val selectionStart: Int,

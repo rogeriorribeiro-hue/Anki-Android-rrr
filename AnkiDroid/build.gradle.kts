@@ -115,7 +115,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.ichi2.anki"
+        applicationId = "com.ankiroger.app"
         buildConfigField("String", "ACRA_URL", "\"https://ankidroid.org/acra/report\"")
         buildConfigField("String", "BACKEND_VERSION", "\"${libs.versions.ankiBackend.get()}\"")
         buildConfigField("Boolean", "ENABLE_LEAK_CANARY", "false")
@@ -123,7 +123,9 @@ android {
         buildConfigField("long", "BUILD_TIME", buildTimeMillis.get())
         // whether UI elements linking to external donation pages are shown ('play' hides them)
         buildConfigField("Boolean", "SHOW_DONATE_LINKS", "true")
-        resValue("string", "app_name", "AnkiDroid")
+        resValue("string", "app_name", "AnkiRoger")
+        resValue("color", "anki_foreground_icon_color_0", "#FFAAAAAA")
+        resValue("color", "anki_foreground_icon_color_1", "#FF666666")
 
         // The version number is of the form:
         // <major>.<minor>.<maintenance>[dev|alpha<build>|beta<build>|]
@@ -146,7 +148,7 @@ android {
         //
         // This ensures the correct ordering between the various types of releases (dev < alpha < beta < release) which is
         // needed for upgrades to be offered correctly.
-        versionCode = 22600117
+        versionCode = 22600118
         // If you change this to a new version, you probably also want to update .gradle/workflows/milestone.yml for the new version...
         versionName = "2.26.0alpha17"
         testApplicationId = "com.ichi2.anki.tests"
@@ -222,10 +224,6 @@ android {
             // Issue 6009: allow disabling JaCoCo to speed up debug builds.
             // A Gradle property also allows the preference to be shared across worktrees.
             isTestCoverageEnabled = project.isCoverageEnabled()
-
-            // make the icon red if in debug mode
-            resValue("color", "anki_foreground_icon_color_0", "#FFFF0000")
-            resValue("color", "anki_foreground_icon_color_1", "#FFFF0000")
         }
         named("release") {
             isTestCoverageEnabled = testReleaseBuild
@@ -233,7 +231,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             testProguardFile("proguard-test-rules.pro")
             splits.abi.isUniversalApk = universalApkEnabled // Build universal APK for release with `-Duniversal-apk=true`
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig =
+                if (providers.gradleProperty("ankirogerUnsignedRelease").orNull == "true") {
+                    null
+                } else {
+                    signingConfigs.getByName("release")
+                }
 
             // syntax: assembleRelease -PcustomSuffix="suffix" -PcustomName="New name"
             if (project.hasProperty("customSuffix")) {
@@ -243,9 +246,6 @@ android {
             if (project.hasProperty("customName")) {
                 resValue("string", "app_name", project.property("customName").toString())
             }
-
-            resValue("color", "anki_foreground_icon_color_0", "#FF29B6F6")
-            resValue("color", "anki_foreground_icon_color_1", "#FF0288D1")
         }
 
         create("benchmark") {

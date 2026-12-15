@@ -39,6 +39,8 @@ class FieldEditText :
     private var origBackground: Drawable? = null
     private var selectionChangeListener: TextSelectionListener? = null
     private var pasteListener: PasteListener? = null
+    private var originalHtml: String? = null
+    private var originalDisplay: String? = null
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     var clipboard: ClipboardManager? = null
@@ -118,8 +120,21 @@ class FieldEditText :
         content: String?,
         replaceNewLine: Boolean,
     ) {
-        val text = if (content == null) "" else convertBrToNewline(content, replaceNewLine)
-        setText(text)
+        val display = convertBrToNewline(content.orEmpty(), replaceNewLine)
+        originalHtml = content.orEmpty()
+        originalDisplay = display
+        setText(display)
+    }
+
+    internal val unchangedHtml: String?
+        get() = originalHtml?.takeIf { fieldText == originalDisplay }
+
+    internal fun htmlForSave(replaceNewlines: Boolean): String =
+        unchangedHtml ?: NoteService.convertToHtmlNewline(fieldText.orEmpty(), replaceNewlines)
+
+    internal fun restoreOriginalHtml(html: String?) {
+        originalHtml = html
+        originalDisplay = fieldText
     }
 
     override fun onSaveInstanceState(): Parcelable {
