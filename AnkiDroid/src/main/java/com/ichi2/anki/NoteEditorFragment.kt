@@ -58,6 +58,7 @@ import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
 import androidx.core.view.OnReceiveContentListener
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type.displayCutout
 import androidx.core.view.WindowInsetsCompat.Type.ime
@@ -1605,7 +1606,7 @@ class NoteEditorFragment :
             R.id.action_visual_note_editor -> {
                 if (usesVisualEditor) {
                     showingNoteDetails = !showingNoteDetails
-                    if (showingNoteDetails) ViewCompat.getWindowInsetsController(binding.root)?.hide(ime())
+                    if (showingNoteDetails) setEditorKeyboard(visible = false)
                     updateEditorVisibility()
                     requireActivity().invalidateOptionsMenu()
                 }
@@ -2059,12 +2060,12 @@ class NoteEditorFragment :
                 onAttach = { index ->
                     editFieldAt(index)?.let { field ->
                         field.setSelection(field.length())
-                        ViewCompat.getWindowInsetsController(binding.root)?.hide(ime())
+                        setEditorKeyboard(visible = false)
                         showMultimediaBottomSheet()
                         multimediaController.handleActions(index)
                     }
                 },
-                onInputFocus = { ViewCompat.getWindowInsetsController(binding.root)?.show(ime()) },
+                onInputFocus = { setEditorKeyboard(visible = true) },
             ).also {
                 visualEditor = it
                 binding.visualNoteEditor.addView(it)
@@ -2090,6 +2091,12 @@ class NoteEditorFragment :
         } finally {
             applyingVisualChange = false
         }
+    }
+
+    private fun setEditorKeyboard(visible: Boolean) {
+        val window = activity?.window ?: return
+        val controller = WindowCompat.getInsetsController(window, binding.root)
+        if (visible) controller.show(ime()) else controller.hide(ime())
     }
 
     private fun updateEditorVisibility() {
