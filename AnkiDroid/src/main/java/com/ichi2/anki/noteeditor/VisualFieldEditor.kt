@@ -22,6 +22,7 @@ import java.util.UUID
 import kotlin.coroutines.resume
 
 /** The visual editor works against draft HTML. Saving a note still uses NoteEditorFragment. */
+@SuppressLint("ViewConstructor") // Created in code with note-specific callbacks and media access.
 internal class VisualFieldEditor(
     context: Context,
     mediaFolder: File,
