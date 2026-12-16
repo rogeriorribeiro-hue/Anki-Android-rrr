@@ -29,7 +29,25 @@ jobs:
         with:
           cache-provider: basic
       - name: Instalar o SDK
-        run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
+        run: |
+          sdk="$RUNNER_TEMP/ankiroger-android-sdk"
+          archive="$RUNNER_TEMP/android-command-line-tools.zip"
+          curl --fail --show-error --silent --location --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip \
+            -o "$archive"
+          echo "004febf4fc1c08a429c3a8bb9811ce5b48c69652  $archive" | sha1sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$archive" -d "$sdk/cmdline-tools"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/licenses" ]; then
+            cp -r "$ANDROID_HOME/licenses" "$sdk/licenses"
+          fi
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          "$sdk/cmdline-tools/latest/bin/android" --no-metrics sdk install \
+            platforms/android-37.1 build-tools/36.0.0
+          test -f "$sdk/platforms/android-37.1/android.jar"
+          test -x "$sdk/build-tools/36.0.0/aapt2"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
       - name: Compilar o APK ARM64 sem assinatura
         run: ./gradlew :AnkiDroid:assembleFullRelease --console=plain -PabiFilter=arm64-v8a -PankirogerUnsignedRelease=true
       - name: Disponibilizar o APK para assinatura no PC
