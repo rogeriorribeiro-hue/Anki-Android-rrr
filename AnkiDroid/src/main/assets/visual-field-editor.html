@@ -16,11 +16,19 @@
   button, select { border: 0; border-radius: 5px; padding: 4px 8px; background: Canvas; color: CanvasText; }
   button[aria-pressed=true] { background: color-mix(in srgb, Highlight 16%, Canvas); }
   .icon { min-width: 42px; font-size: 1.1rem; font-variant-emoji: text; }
+  .icon, .menu-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; }
+  .menu-icon { position: relative; border-radius: 5px; }
+  .menu-icon:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
+  .menu-icon select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .menu-icon::after { content: ""; position: absolute; right: 2px; bottom: 8px; border: 3px solid transparent; border-top-color: currentColor; pointer-events: none; }
+  .row svg { width: 22px; height: 22px; pointer-events: none; }
   input[type=color] { width: 38px; border: 0; background: Canvas; padding: 8px; }
   #fields { padding: 12px; display: grid; gap: 12px; }
   section { border: 1px solid GrayText; border-radius: 9px; }
   section.active { border-color: Highlight; box-shadow: inset 0 0 0 1px Highlight; }
-  .field-label { display: block; padding: 9px 12px 0; font-size: .875rem; font-weight: 600; }
+  .field-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 12px; gap: 8px; }
+  .field-mode { font-size: .85rem; }
+  .field-label { overflow-wrap: anywhere; font-size: .875rem; font-weight: 600; }
   .visual, .source { display: block; width: 100%; min-height: 4.5em; padding: 9px 12px 12px; margin: 0; border: 0; outline: none; background: transparent; color: inherit; }
   .visual { overflow-wrap: anywhere; scroll-margin-top: 4em; }
   .visual img { max-width: 100%; height: auto; }
@@ -39,47 +47,45 @@
       <button class="icon" data-command="underline" aria-label="Sublinhar"><u>U</u></button>
       <button class="icon" id="font" aria-label="Aplicar cor do texto"><u>A</u></button>
       <input id="font-color" type="color" value="#165fb5" aria-label="Escolher cor do texto">
-      <button class="icon" id="mark" aria-label="Aplicar marca-texto">🖍︎</button>
+      <button class="icon" id="mark" aria-label="Aplicar marca-texto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15 15 5l5 5-10 10H5z M12 8l5 5 M3 21h7"/></svg></button>
       <input id="mark-color" type="color" value="#fff680" aria-label="Escolher cor do destaque">
-      <button class="icon" data-command="removeFormat" aria-label="Limpar formatação">⌫</button>
+      <span class="menu-icon" title="Limpar formatação"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14 13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H9z M7 10l9 8 M13 20h8"/></svg>
       <select id="clear" aria-label="Escolher formatação para remover">
-        <option value="">⌫</option>
-        <option value="color">Cor do texto</option>
-        <option value="background-color">Marca-texto</option>
-        <option value="bold">Negrito</option>
-        <option value="italic">Itálico</option>
-        <option value="underline">Sublinhado</option>
+        <option value="" hidden disabled selected>Limpar formatação</option>
+        <option value="all">Limpar toda a formatação</option>
+        <option value="color">Remover cor do texto</option>
+        <option value="background-color">Remover marca-texto</option>
+        <option value="bold">Remover negrito</option>
+        <option value="italic">Remover itálico</option>
+        <option value="underline">Remover sublinhado</option>
       </select>
-      <button class="icon" data-command="insertUnorderedList" aria-label="Lista com pontos">☷</button>
-      <button class="icon" data-command="insertOrderedList" aria-label="Lista numerada">1≡</button>
+      </span>
+      <button class="icon" data-command="insertUnorderedList" aria-label="Lista com pontos"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h1 M4 12h1 M4 18h1 M9 6h12 M9 12h12 M9 18h12"/></svg></button>
+      <button class="icon" data-command="insertOrderedList" aria-label="Lista numerada"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h1v5 M2 9h4 M2 14q4-3 4 0l-4 5h4 M10 7h11 M10 16h11"/></svg></button>
+      <span class="menu-icon" title="Alinhar parágrafo"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18 M3 10h12 M3 15h18 M3 20h12"/></svg>
       <select id="align" aria-label="Alinhamento">
-        <option value="">≡</option>
+        <option value="" hidden disabled selected>Alinhar parágrafo</option>
         <option value="justifyLeft">Esquerda</option>
         <option value="justifyCenter">Centralizado</option>
         <option value="justifyRight">Direita</option>
         <option value="justifyFull">Justificado</option>
       </select>
-      <button class="icon" data-command="indent" aria-label="Aumentar recuo">⇥</button>
-      <button class="icon" data-command="outdent" aria-label="Diminuir recuo">⇤</button>
-      <button class="icon" id="link" aria-label="Inserir ou editar link">🔗︎</button>
-      <button class="icon" id="unlink" aria-label="Remover link">⛓︎</button>
+      </span>
+      <button class="icon" data-command="indent" aria-label="Aumentar recuo"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18 M3 20h18 M13 9h8 M13 15h8 M3 9l4 3-4 3"/></svg></button>
+      <button class="icon" data-command="outdent" aria-label="Diminuir recuo"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18 M3 20h18 M13 9h8 M13 15h8 M7 9l-4 3 4 3"/></svg></button>
+      <button class="icon" id="link" aria-label="Inserir ou editar link"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6 M8 11l-2 2a4 4 0 0 0 6 6l3-3 M16 13l2-2a4 4 0 0 0-6-6l-3 3"/></svg></button>
+      <button class="icon" id="unlink" aria-label="Remover link"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l3-3a4 4 0 0 1 6 6l-2 2 M15 17l-3 3a4 4 0 0 1-6-6l2-2 M3 3l18 18"/></svg></button>
       <button class="icon" id="cloze" aria-label="Omissão" hidden>{…}</button>
-      <select id="more" aria-label="Mais opções de formatação">
-        <option value="">⋯</option>
-        <option value="block">Bloco de código</option>
-        <option value="inline">Código em linha</option>
-        <option value="line">Linha divisória</option>
-      </select>
+      <button class="icon" data-command="insertHorizontalRule" aria-label="Inserir linha divisória"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18"/></svg></button>
     </div>
-    <button class="icon" id="attach" type="button" aria-label="Anexar ou gravar áudio">📎︎</button>
-    <button id="visual-mode" type="button" aria-pressed="true">Visual</button>
-    <button id="html-mode" type="button" aria-pressed="false">HTML</button>
+    <button class="icon" id="attach" type="button" aria-label="Anexar ou gravar áudio"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14l7-7a2 2 0 0 1 3 3l-9 9a4 4 0 0 1-6-6L13 3a5 5 0 0 1 7 7l-9 9"/></svg></button>
+
   </div>
 </header>
 <main id="fields"></main>
 <template id="field-template">
   <section>
-    <div class="field-label"></div>
+    <div class="field-heading"><span class="field-label"></span><button type="button" class="field-mode"></button></div>
     <div class="visual" role="textbox" aria-multiline="true" contenteditable="true" data-placeholder="Toque para editar"></div>
     <textarea class="source" spellcheck="false" hidden></textarea>
   </section>
@@ -195,8 +201,6 @@
   function updateModeButtons() {
     tools.inert = !active || active.htmlMode;
     tools.style.opacity = tools.inert ? ".45" : "";
-    byId("visual-mode").setAttribute("aria-pressed", String(Boolean(active && !active.htmlMode)));
-    byId("html-mode").setAttribute("aria-pressed", String(Boolean(active?.htmlMode)));
   }
 
   function activate(record) {
@@ -212,6 +216,8 @@
 
   function showMode(record, showHtml, draft) {
     record.htmlMode = showHtml;
+    record.toggle.textContent = showHtml ? "✎ Voltar ao texto" : "</> Editar HTML";
+    record.toggle.setAttribute("aria-label", record.toggle.textContent + " · " + record.title);
     record.field.hidden = showHtml;
     record.source.hidden = !showHtml;
     record.original = draft;
@@ -240,7 +246,7 @@
       const label = row.querySelector(".field-label");
       label.textContent = title;
       const record = {
-        index, row, field: row.querySelector(".visual"), source: row.querySelector(".source"),
+        index, row, title, toggle: row.querySelector(".field-mode"), field: row.querySelector(".visual"), source: row.querySelector(".source"),
         retainedContent: new Map(),
       };
       record.field.setAttribute("aria-label", title);
@@ -253,6 +259,10 @@
         });
         editor.addEventListener("input", () => sendDraft(record));
       }
+      record.toggle.addEventListener("click", () => {
+        activate(record);
+        switchMode(!record.htmlMode);
+      });
       label.addEventListener("click", () => (record.htmlMode ? record.source : record.field).focus());
       record.field.addEventListener("click", event => {
         if (event.target.closest("a")) event.preventDefault();
@@ -279,8 +289,6 @@
     sendDraft();
   }
 
-  byId("visual-mode").onclick = () => switchMode(false);
-  byId("html-mode").onclick = () => switchMode(true);
   byId("attach").onclick = () => {
     if (active) {
       sendDraft();
@@ -291,6 +299,7 @@
     const clipboard = event.clipboardData;
     if (!clipboard) return;
     event.preventDefault();
+    rememberSelection();
     const html = clipboard.getData("text/html");
     if (html) {
       const safe = document.createElement("div");
@@ -301,12 +310,13 @@
     }
   }
 
-  document.addEventListener("selectionchange", () => {
+  function rememberSelection() {
     const browserSelection = window.getSelection();
     if (active && !active.htmlMode && browserSelection.rangeCount && field.contains(browserSelection.getRangeAt(0).commonAncestorContainer)) {
       selection = browserSelection.getRangeAt(0).cloneRange();
     }
-  });
+  }
+  document.addEventListener("selectionchange", rememberSelection);
 
   function restoreSelection() {
     field.focus();
@@ -342,24 +352,13 @@
   byId("align").onchange = ({target}) => { if (target.value) command(target.value); target.value = ""; };
   byId("clear").onchange = ({target}) => {
     const style = target.value;
+    if (style === "all") command("removeFormat");
     if (style === "color") command("foreColor", getComputedStyle(field).color);
     if (style === "background-color") command("hiliteColor", "transparent");
     if (["bold", "italic", "underline"].includes(style)) {
       restoreSelection();
       if (document.queryCommandState(style)) command(style);
     }
-    target.value = "";
-  };
-  function insertInlineCode() {
-    const text = restoreSelection().toString();
-    const code = document.createElement("code");
-    code.textContent = text || "código";
-    command("insertHTML", code.outerHTML);
-  }
-  byId("more").onchange = ({target}) => {
-    if (target.value === "block") command("formatBlock", "pre");
-    if (target.value === "inline") insertInlineCode();
-    if (target.value === "line") command("insertHorizontalRule");
     target.value = "";
   };
   byId("cloze").onclick = () => {
