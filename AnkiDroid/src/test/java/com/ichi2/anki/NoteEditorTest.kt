@@ -75,12 +75,162 @@ class NoteEditorTest : RobolectricTest() {
             val id = requireNotNull(editor.editorNote).id
             editor.setField(0, "Depois")
             editor.binding.visualNoteType.performClick()
-            val dialog = editor.childFragmentManager.fragments.filterIsInstance<com.ichi2.anki.dialogs.ChangeNoteTypeDialog>().single()
+            val dialog =
+                editor.childFragmentManager.fragments
+                    .filterIsInstance<com.ichi2.anki.dialogs.ChangeNoteTypeDialog>()
+                    .single()
             dialog.dismissNow()
             assertEquals("Antes", col.getNote(id).fields.first())
             assertEquals("Depois", editor.currentFieldStrings.first())
             assertTrue(editor.saveDraftForConversion())
             assertEquals("Depois", col.getNote(id).fields.first())
+        }
+
+    @Test
+    fun visualNoteTypeSelectorUpdatesTitleFieldsAndSavesClozeWhenAdding() =
+        runTest {
+            val editor = getNoteEditorAdding(NoteType.BASIC).build()
+            assertEquals("Basic", editor.editorNote!!.notetype.name)
+            assertTrue(
+                editor.binding.visualNoteType.text
+                    .toString()
+                    .contains("Basic"),
+            )
+
+            editor.binding.visualNoteType.performClick()
+            advanceRobolectricLooper()
+            onView(
+                androidx.test.espresso.matcher.ViewMatchers
+                    .withText("Cloze"),
+            ).inRoot(isDialog())
+                .perform(
+                    androidx.test.espresso.action.ViewActions
+                        .click(),
+                )
+            advanceRobolectricLooper()
+
+            assertEquals("Cloze", editor.editorNote!!.notetype.name)
+            assertTrue(editor.editorNote!!.notetype.isCloze)
+            assertTrue(
+                editor.binding.visualNoteType.text
+                    .toString()
+                    .contains("Cloze"),
+            )
+            assertEquals(listOf("Text", "Back Extra"), editor.editorNote!!.notetype.fieldsNames)
+
+            editor.setFieldValueFromUi(0, "Texto {{c1::oculto}}")
+            editor.setFieldValueFromUi(1, "Verso Extra")
+            editor.saveNote()
+            advanceRobolectricLooper()
+
+            val savedId = col.findNotes("Verso Extra").single()
+            val savedNote = col.getNote(savedId)
+            assertEquals("Cloze", savedNote.notetype.name)
+            assertEquals(listOf("Texto {{c1::oculto}}", "Verso Extra"), savedNote.fields)
+        }
+
+    @Test
+    fun visualNoteTypeSelectorSwitchesToImageOcclusion() =
+        runTest {
+            val editor = getNoteEditorAdding(NoteType.BASIC).build()
+            assertFalse(editor.editorNote!!.notetype.isImageOcclusion)
+
+            editor.binding.visualNoteType.performClick()
+            advanceRobolectricLooper()
+            onView(
+                androidx.test.espresso.matcher.ViewMatchers
+                    .withText("Image Occlusion"),
+            ).inRoot(isDialog())
+                .perform(
+                    androidx.test.espresso.action.ViewActions
+                        .click(),
+                )
+            advanceRobolectricLooper()
+
+            assertTrue(editor.editorNote!!.notetype.isImageOcclusion)
+            assertFalse(editor.binding.visualEditorPanel.isVisible)
+        }
+
+    @Test
+    fun changeNoteTypeDialogShowsDropdownIndicatorAndEnablesSaveOnSelection() =
+        runTest {
+            val editor = getNoteEditorEditingExistingBasicNote("Frente", "Verso", REVIEWER)
+            editor.setField(0, "Frente editada")
+            editor.binding.visualNoteType.performClick()
+            advanceRobolectricLooper()
+
+            val dialog =
+                editor.childFragmentManager.fragments
+                    .filterIsInstance<com.ichi2.anki.dialogs.ChangeNoteTypeDialog>()
+                    .single()
+            val dialogView = dialog.requireView()
+            val dropdownIcon = dialogView.findViewById<View>(R.id.to_dropdown_icon)
+            val saveButton = dialogView.findViewById<View>(R.id.btn_save)
+            val destSpinner = dialogView.findViewById<Spinner>(R.id.dest_note_type_spinner)
+
+            assertTrue(dropdownIcon.isVisible)
+            assertFalse(saveButton.isEnabled)
+
+            val otherIndex =
+                (0 until destSpinner.count).first {
+                    destSpinner.getItemAtPosition(it).toString().contains("Basic (and reversed card)")
+                }
+            destSpinner.setSelection(otherIndex)
+            advanceRobolectricLooper()
+
+            assertTrue(saveButton.isEnabled)
+            dialog.dismissNow()
+            assertEquals("Frente editada", editor.currentFieldStrings.first())
+        }
+
+    @Test
+    fun noteTypesCreateEditSaveAndReopenFictitiousNotes() =
+        runTest {
+            val customName =
+                addStandardNoteType(
+                    "Importado Teste",
+                    arrayOf("Pergunta", "Dica", "Resposta"),
+                    "{{Pergunta}}",
+                    "{{FrontSide}}<hr>{{Resposta}}",
+                )
+            val typeNames =
+                listOf(
+                    "Basic",
+                    "Basic (and reversed card)",
+                    "Basic (type in the answer)",
+                    "Cloze",
+                    customName,
+                )
+
+            for (name in typeNames) {
+                val notetype = col.notetypes.byName(name)!!
+                val editor = NoteEditorTestBuilder(notetype).build()
+                editor.setCurrentlySelectedNoteType(notetype.id)
+                advanceRobolectricLooper()
+                val firstValue = if (notetype.isCloze) "Ficticio {{c1::$name}}" else "Ficticio $name"
+                val secondValue = "Detalhe $name"
+                editor.setFieldValueFromUi(0, firstValue)
+                editor.setFieldValueFromUi(1, secondValue)
+                editor.saveNote()
+                advanceRobolectricLooper()
+
+                val noteId = col.findNotes("\"Detalhe $name\"").single()
+                val savedNote = col.getNote(noteId)
+                assertEquals(notetype.id, savedNote.notetype.id)
+
+                val reopened =
+                    openNoteEditorWithArgs(
+                        NoteEditorDestination.EditSelection(listOf(savedNote.firstCard().id), DEFAULT).toBundle(),
+                    )
+                assertEquals(notetype.id, reopened.editorNote!!.notetype.id)
+                assertTrue(
+                    reopened.binding.visualNoteType.text
+                        .toString()
+                        .contains(name),
+                )
+                assertEquals(firstValue, reopened.currentFieldStrings[0])
+                assertEquals(secondValue, reopened.currentFieldStrings[1])
+            }
         }
 
     @Test

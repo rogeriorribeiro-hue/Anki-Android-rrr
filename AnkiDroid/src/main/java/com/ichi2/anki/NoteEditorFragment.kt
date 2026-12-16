@@ -174,9 +174,9 @@ import com.ichi2.anki.utils.ext.requireLong
 import com.ichi2.anki.utils.ext.setSupportActionBarText
 import com.ichi2.anki.utils.ext.sharedPrefs
 import com.ichi2.anki.utils.ext.showDialogFragment
-import com.ichi2.anki.utils.showDialogFragment
 import com.ichi2.anki.utils.insetsOf
 import com.ichi2.anki.utils.openUrl
+import com.ichi2.anki.utils.showDialogFragment
 import com.ichi2.imagecropper.ImageCropper
 import com.ichi2.imagecropper.ImageCropper.Companion.EXTRA_CROP_IMAGE_RESULT
 import com.ichi2.imagecropper.ImageCropperLauncher
@@ -854,10 +854,13 @@ class NoteEditorFragment :
                 val spinner = requireNotNull(noteTypeSpinner)
                 MaterialAlertDialogBuilder(requireContext())
                     .setTitle(CommonString.select_note_type)
-                    .setSingleChoiceItems(Array(spinner.count) { spinner.getItemAtPosition(it).toString() }, spinner.selectedItemPosition) { dialog, position ->
+                    .setSingleChoiceItems(
+                        Array(spinner.count) { spinner.getItemAtPosition(it).toString() },
+                        spinner.selectedItemPosition,
+                    ) { dialog, position ->
                         dialog.dismiss()
                         launchCatchingTask {
-                            if (flushVisualEditor()) spinner.setSelection(position)
+                            if (flushVisualEditor()) selectNoteTypeAt(position)
                         }
                     }.show()
             } else {
@@ -2864,6 +2867,14 @@ class NoteEditorFragment :
         setDuplicateFieldStyles()
     }
 
+    private fun selectNoteTypeAt(position: Int) {
+        val newId = allNoteTypeIds?.getOrNull(position) ?: return
+        noteTypeSpinner?.setSelection(position, false)
+        requireActivity().invalidateMenu()
+        changeNoteType(newId)
+        delegate?.onNoteTypeChanged()
+    }
+
     // ----------------------------------------------------------------------------
     // INNER CLASSES
     // ----------------------------------------------------------------------------
@@ -2874,13 +2885,7 @@ class NoteEditorFragment :
             pos: Int,
             id: Long,
         ) {
-            // If a new column was selected then change the key used to map from mCards to the column TextView
-            // Timber.i("NoteEditor:: onItemSelected() fired on mNoteTypeSpinner");
-            // In case the type is changed while adding the card, the menu options need to be invalidated
-            requireActivity().invalidateMenu()
-            changeNoteType(allNoteTypeIds!![pos])
-
-            delegate?.onNoteTypeChanged()
+            selectNoteTypeAt(pos)
         }
 
         override fun onNothingSelected(parent: AdapterView<*>?) {
@@ -2936,7 +2941,11 @@ class NoteEditorFragment :
     fun setCurrentlySelectedNoteType(noteTypeId: NoteTypeId) {
         val position = allNoteTypeIds!!.indexOf(noteTypeId)
         check(position != -1) { "$noteTypeId not found" }
-        noteTypeSpinner!!.setSelection(position)
+        if (addNote) {
+            selectNoteTypeAt(position)
+        } else {
+            noteTypeSpinner!!.setSelection(position)
+        }
     }
 
     /**

@@ -85,7 +85,7 @@
       <button class="icon" data-command="outdent" aria-label="Diminuir recuo"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18 M3 20h18 M13 9h8 M13 15h8 M7 9l-4 3 4 3"/></svg></button>
       <button class="icon" id="link" aria-label="Inserir ou editar link"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6 M8 11l-2 2a4 4 0 0 0 6 6l3-3 M16 13l2-2a4 4 0 0 0-6-6l-3 3"/></svg></button>
       <button class="icon" id="unlink" aria-label="Remover link"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l3-3a4 4 0 0 1 6 6l-2 2 M15 17l-3 3a4 4 0 0 1-6-6l2-2 M3 3l18 18"/></svg></button>
-      <button class="icon" id="cloze" aria-label="Omissão" hidden>{…}</button>
+      <button class="icon" id="cloze" aria-label="Adicionar omissão" hidden>{…}</button>
       <button class="icon" data-command="insertHorizontalRule" aria-label="Inserir linha divisória"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18"/></svg></button>
     </div>
     <button class="icon" id="attach" type="button" aria-label="Anexar ou gravar áudio"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14l7-7a2 2 0 0 1 3 3l-9 9a4 4 0 0 1-6-6L13 3a5 5 0 0 1 7 7l-9 9"/></svg></button>
@@ -378,7 +378,8 @@
   byId("cloze").onclick = () => {
     const text = restoreSelection().toString();
     if (!text) return;
-    const largest = Array.from(field.textContent.matchAll(/\{\{c(\d+)::/g), match => Number(match[1]))
+    const largest = records
+      .flatMap(record => Array.from((record.htmlMode ? record.source.value : record.field.textContent).matchAll(/\{\{c(\d+)::/g), match => Number(match[1])))
       .reduce((left, right) => Math.max(left, right), 0);
     nextCloze = Math.max(nextCloze, largest + 1);
     command("insertText", "{{c" + nextCloze++ + "::" + text + "}}");
