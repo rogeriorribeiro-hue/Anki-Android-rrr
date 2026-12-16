@@ -69,6 +69,21 @@ import kotlin.test.assertTrue
 @RunWith(AndroidJUnit4::class)
 class NoteEditorTest : RobolectricTest() {
     @Test
+    fun conversionPreservesDraftUntilConfirmed() =
+        runTest {
+            val editor = getNoteEditorEditingExistingBasicNote("Antes", "Verso", REVIEWER)
+            val id = requireNotNull(editor.editorNote).id
+            editor.setField(0, "Depois")
+            editor.binding.visualNoteType.performClick()
+            val dialog = editor.childFragmentManager.fragments.filterIsInstance<com.ichi2.anki.dialogs.ChangeNoteTypeDialog>().single()
+            dialog.dismissNow()
+            assertEquals("Antes", col.getNote(id).fields.first())
+            assertEquals("Depois", editor.currentFieldStrings.first())
+            assertTrue(editor.saveDraftForConversion())
+            assertEquals("Depois", col.getNote(id).fields.first())
+        }
+
+    @Test
     @Config(qualifiers = "en")
     fun verifyCardsList() {
         val n = getNoteEditorEditingExistingBasicNote("Test", "Note", DECK_LIST)

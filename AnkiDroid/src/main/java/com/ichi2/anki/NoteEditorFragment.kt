@@ -174,6 +174,7 @@ import com.ichi2.anki.utils.ext.requireLong
 import com.ichi2.anki.utils.ext.setSupportActionBarText
 import com.ichi2.anki.utils.ext.sharedPrefs
 import com.ichi2.anki.utils.ext.showDialogFragment
+import com.ichi2.anki.utils.showDialogFragment
 import com.ichi2.anki.utils.insetsOf
 import com.ichi2.anki.utils.openUrl
 import com.ichi2.imagecropper.ImageCropper
@@ -229,6 +230,7 @@ import com.ichi2.anki.noteeditor.R as NoteEditorR
 class NoteEditorFragment :
     Fragment(R.layout.fragment_note_editor),
     TagsDialogListener,
+    ChangeNoteTypeDialog.DraftHost,
     BaseSnackbarBuilderProvider,
     DispatchKeyEventListener,
     MenuProvider,
@@ -846,6 +848,22 @@ class NoteEditorFragment :
             FieldChangeType.onActivityCreation(shouldReplaceNewlines()),
             noteTypeId = savedInstanceState?.getLongOrNull("noteTypeId") ?: requireArguments().getLongOrNull(EXTRA_NOTE_TYPE_ID),
         )
+        binding.visualNoteType.setOnClickListener {
+            setEditorKeyboard(visible = false)
+            if (addNote) {
+                val spinner = requireNotNull(noteTypeSpinner)
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(CommonString.select_note_type)
+                    .setSingleChoiceItems(Array(spinner.count) { spinner.getItemAtPosition(it).toString() }, spinner.selectedItemPosition) { dialog, position ->
+                        dialog.dismiss()
+                        launchCatchingTask {
+                            if (flushVisualEditor()) spinner.setSelection(position)
+                        }
+                    }.show()
+            } else {
+                launchChangeNoteTypeDialog()
+            }
+        }
         if (addNote) {
             noteTypeSpinner!!.onItemSelectedListener = SetNoteTypeListener()
             setSupportActionBarText(getString(CommonString.menu_add))
@@ -897,7 +915,7 @@ class NoteEditorFragment :
                 }
                 true
             }
-            parentFragmentManager.setFragmentResultListener(
+            childFragmentManager.setFragmentResultListener(
                 ChangeNoteTypeDialog.REQUEST_KEY_NOTE_TYPE_CHANGED,
                 viewLifecycleOwner,
             ) { _, _ ->
@@ -1390,61 +1408,72 @@ class NoteEditorFragment :
                 addNoteErrorMessage = null
                 saveNoteWithProgress()
             }
+        } else if (persistExistingNote()) {
+            closeNoteEditorAfterSave()
         } else {
-            // Regular changes in note content
-            var modified = false
-            // changed did? this has to be done first as remFromDyn() involves a direct write to the database
-            if (currentEditedCard != null && currentEditedCard!!.currentDeckId() != deckId) {
-                reloadRequired = true
+            closeNoteEditor()
+        }
+    }
 
-                val cardIdsToMove = getAffectedCards()
-                undoableOp(this@NoteEditorFragment) { setDeck(cardIdsToMove, deckId) }
+    override suspend fun saveDraftForConversion(): Boolean {
+        if (!flushVisualEditor()) return false
+        multimediaController.awaitMediaImports()
+        persistExistingNote(forConversion = true)
+        return true
+    }
 
-                // refresh the card object to reflect the database changes from above
-                currentEditedCard!!.load(getColUnsafe)
-                // also reload the note object
-                editorNote = currentEditedCard!!.note(getColUnsafe)
-                // then set the card ID to the new deck
-                currentEditedCard!!.did = deckId
-                modified = true
+    private suspend fun persistExistingNote(forConversion: Boolean = false): Boolean {
+        // Regular changes in note content
+        var modified = false
+        // changed did? this has to be done first as remFromDyn() involves a direct write to the database
+        if (currentEditedCard != null && currentEditedCard!!.currentDeckId() != deckId) {
+            reloadRequired = true
 
-                Timber.d("deck ID updated to '%d' for %d card(s) of note %d", deckId, cardIdsToMove.size, editorNote!!.id)
-            }
-            // now load any changes to the fields from the form
-            for (f in editFields!!) {
-                modified = modified or updateField(f)
-            }
-            // Check for Han Unification issues (Stage 1: detection only)
-            checkForHanUnificationIssues()
-            // added tag?
-            for (t in selectedTags!!) {
-                modified = modified || !editorNote!!.hasTag(getColUnsafe, tag = t)
-            }
-            // removed tag?
-            modified = modified || editorNote!!.tags.size > selectedTags!!.size
+            val cardIdsToMove = getAffectedCards()
+            undoableOp(this@NoteEditorFragment) { setDeck(cardIdsToMove, deckId) }
 
-            if (!modified) {
-                closeNoteEditor()
-                return
-            }
+            // refresh the card object to reflect the database changes from above
+            currentEditedCard!!.load(getColUnsafe)
+            // also reload the note object
+            editorNote = currentEditedCard!!.note(getColUnsafe)
+            // then set the card ID to the new deck
+            currentEditedCard!!.did = deckId
+            modified = true
 
-            editorNote!!.setTagsFromStr(getColUnsafe, tagsAsString(selectedTags!!))
-            changed = true
+            Timber.d("deck ID updated to '%d' for %d card(s) of note %d", deckId, cardIdsToMove.size, editorNote!!.id)
+        }
+        // now load any changes to the fields from the form
+        for (f in editFields!!) {
+            modified = modified or updateField(f)
+        }
+        // Check for Han Unification issues (Stage 1: detection only)
+        checkForHanUnificationIssues()
+        // added tag?
+        for (t in selectedTags!!) {
+            modified = modified || !editorNote!!.hasTag(getColUnsafe, tag = t)
+        }
+        // removed tag?
+        modified = modified || editorNote!!.tags.size > selectedTags!!.size
 
-            // these activities are updated to handle `opChanges`
-            // and no longer using the legacy ActivityResultCallback/onActivityResult to
-            // accept & update the note in the activity
-            if (caller == NoteEditorCaller.PREVIEWER_EDIT || caller == NoteEditorCaller.EDIT) {
-                requireActivity().withProgress {
-                    undoableOp(this@NoteEditorFragment) {
-                        updateNote(currentEditedCard!!.note(this@undoableOp))
-                    }
+        if (!modified) {
+            return false
+        }
+
+        editorNote!!.setTagsFromStr(getColUnsafe, tagsAsString(selectedTags!!))
+        changed = true
+
+        // these activities are updated to handle `opChanges`
+        // and no longer using the legacy ActivityResultCallback/onActivityResult to
+        // accept & update the note in the activity
+        if (forConversion || caller == NoteEditorCaller.PREVIEWER_EDIT || caller == NoteEditorCaller.EDIT) {
+            requireActivity().withProgress {
+                undoableOp(this@NoteEditorFragment) {
+                    updateNote(editorNote!!)
                 }
             }
-
-            closeNoteEditorAfterSave()
-            return
         }
+
+        return true
     }
 
     /**
@@ -1514,7 +1543,7 @@ class NoteEditorFragment :
         val noteId = editorNote?.id ?: return
         Timber.i("Launching ChangeNoteTypeDialog for note %d", noteId)
         val dialog = ChangeNoteTypeDialog.newInstance(listOf(noteId))
-        showDialogFragment(dialog)
+        childFragmentManager.showDialogFragment(dialog)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -2101,7 +2130,8 @@ class NoteEditorFragment :
 
     private fun updateEditorVisibility() {
         val visual = usesVisualEditor
-        binding.visualNoteEditor.isVisible = visual && !showingNoteDetails
+        binding.visualNoteType.text = getString(R.string.ankiroger_note_type, editorNote?.notetype?.name.orEmpty())
+        binding.visualEditorPanel.isVisible = visual && !showingNoteDetails
         binding.noteEditorLayout.isVisible = !visual || showingNoteDetails
         fieldsLayoutContainer?.isVisible = !visual
     }
@@ -2457,7 +2487,7 @@ class NoteEditorFragment :
         binding.noteEditorLayout.updateLayoutParams<MarginLayoutParams> {
             bottomMargin = toolbarHeight + bottomInsetPx
         }
-        binding.visualNoteEditor.updateLayoutParams<MarginLayoutParams> {
+        binding.visualEditorPanel.updateLayoutParams<MarginLayoutParams> {
             bottomMargin = bottomInsetPx
         }
     }

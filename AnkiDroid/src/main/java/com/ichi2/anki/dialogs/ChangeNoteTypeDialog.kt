@@ -98,6 +98,10 @@ import com.ichi2.anki.common.android.R as CommonR
  */
 @NeedsTest("Screenshot baseline for Change Note Type Dialog UI")
 class ChangeNoteTypeDialog : AnalyticsDialogFragment(R.layout.dialog_change_note_type) {
+    interface DraftHost {
+        suspend fun saveDraftForConversion(): Boolean
+    }
+
     private val viewModel: ChangeNoteTypeViewModel by viewModels { defaultViewModelProviderFactory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,7 +121,7 @@ class ChangeNoteTypeDialog : AnalyticsDialogFragment(R.layout.dialog_change_note
         binding.toolbar.title = TR.sentenceCase.changeNoteType
         binding.toolbar.setNavigationOnClickListener { dismiss() }
         binding.btnSave.setOnClickListener {
-            requireActivity().changeNoteType(viewModel)
+            requireActivity().changeNoteType(viewModel, parentFragment as? DraftHost)
             // dismiss() is handled via closeDialogFlow
         }
 
@@ -697,9 +701,13 @@ private fun createMappingRow(
 /**
  * Changes note type of multiple notes, displaying a message on success
  */
-private fun FragmentActivity.changeNoteType(viewModel: ChangeNoteTypeViewModel) =
+private fun FragmentActivity.changeNoteType(
+    viewModel: ChangeNoteTypeViewModel,
+    draftHost: ChangeNoteTypeDialog.DraftHost?,
+) =
     this.launchCatchingRequiringOneWaySync {
         try {
+            if (draftHost?.saveDraftForConversion() == false) return@launchCatchingRequiringOneWaySync
             val notesUpdated =
                 withProgress {
                     viewModel.executeChangeNoteTypeAsync().await()

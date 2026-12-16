@@ -172,11 +172,28 @@
                 android:background="@drawable/button_background"/>
         </LinearLayout>
     </ScrollView>
-    <FrameLayout
-        android:id="@+id/visual_note_editor"
+    <LinearLayout
+        android:id="@+id/visual_editor_panel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:visibility="gone" />
+        android:orientation="vertical"
+        android:visibility="gone">
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/visual_note_type"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingHorizontal="16dp"
+            android:gravity="start|center_vertical"
+            android:textAllCaps="false"
+            android:drawableEnd="@drawable/id_arrow_drop_down"
+            android:background="?attr/selectableItemBackground" />
+        <FrameLayout
+            android:id="@+id/visual_note_editor"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
     <com.ichi2.anki.noteeditor.Toolbar
         android:layout_gravity="bottom"
         android:id="@+id/editor_toolbar"

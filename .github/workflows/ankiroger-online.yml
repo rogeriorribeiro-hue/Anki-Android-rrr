@@ -48,6 +48,11 @@ jobs:
           test -f "$sdk/platforms/android-37.1/android.jar"
           test -x "$sdk/build-tools/36.0.0/aapt2"
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+      - name: Testar a troca de tipo e a preservação do rascunho
+        run: >
+          ./gradlew :AnkiDroid:testFullDebugUnitTest --console=plain
+          --tests 'com.ichi2.anki.dialogs.ChangeNoteTypeViewModelTest'
+          --tests 'com.ichi2.anki.NoteEditorTest.conversionPreservesDraftUntilConfirmed'
       - name: Compilar o APK ARM64 sem assinatura
         run: ./gradlew :AnkiDroid:assembleFullRelease --console=plain -PabiFilter=arm64-v8a -PankirogerUnsignedRelease=true
       - name: Disponibilizar o APK para assinatura no PC

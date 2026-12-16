@@ -22,7 +22,13 @@
   .menu-icon select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
   .menu-icon::after { content: ""; position: absolute; right: 2px; bottom: 8px; border: 3px solid transparent; border-top-color: currentColor; pointer-events: none; }
   .row svg { width: 22px; height: 22px; pointer-events: none; }
-  input[type=color] { width: 38px; border: 0; background: Canvas; padding: 8px; }
+  .color-tool { display: inline-flex; align-items: center; border: 1px solid GrayText; border-radius: 7px; margin-inline: 2px; }
+  .swatch { display: block; width: 20px; height: 20px; border: 1px solid CanvasText; background: var(--ink); }
+  #mark .swatch { border-radius: 50%; }
+  .color-picker { position: relative; display: grid; place-items: center; min-width: 32px; height: 44px; }
+  .color-picker::before { content: ""; border: 4px solid transparent; border-top-color: currentColor; transform: translateY(2px); }
+  .color-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .color-picker:focus-within { outline: 2px solid Highlight; }
   #fields { padding: 12px; display: grid; gap: 12px; }
   section { border: 1px solid GrayText; border-radius: 9px; }
   section.active { border-color: Highlight; box-shadow: inset 0 0 0 1px Highlight; }
@@ -45,10 +51,14 @@
       <button class="icon" data-command="bold" aria-label="Negrito"><b>B</b></button>
       <button class="icon" data-command="italic" aria-label="Itálico"><i>I</i></button>
       <button class="icon" data-command="underline" aria-label="Sublinhar"><u>U</u></button>
-      <button class="icon" id="font" aria-label="Aplicar cor do texto"><u>A</u></button>
-      <input id="font-color" type="color" value="#165fb5" aria-label="Escolher cor do texto">
-      <button class="icon" id="mark" aria-label="Aplicar marca-texto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15 15 5l5 5-10 10H5z M12 8l5 5 M3 21h7"/></svg></button>
-      <input id="mark-color" type="color" value="#fff680" aria-label="Escolher cor do destaque">
+      <span class="color-tool">
+        <button class="icon" id="font" aria-label="Aplicar cor das letras"><span class="swatch"></span></button>
+        <label class="color-picker" title="Escolher cor das letras"><input id="font-color" type="color" value="#165fb5" aria-label="Escolher cor das letras"></label>
+      </span>
+      <span class="color-tool">
+        <button class="icon" id="mark" aria-label="Aplicar marca-texto"><span class="swatch"></span></button>
+        <label class="color-picker" title="Escolher cor do marca-texto"><input id="mark-color" type="color" value="#fff680" aria-label="Escolher cor do marca-texto"></label>
+      </span>
       <span class="menu-icon" title="Limpar formatação"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14 13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H9z M7 10l9 8 M13 20h8"/></svg>
       <select id="clear" aria-label="Escolher formatação para remover">
         <option value="" hidden disabled selected>Limpar formatação</option>
@@ -347,7 +357,11 @@
   for (const [button, picker, action] of [["font", "font-color", "foreColor"], ["mark", "mark-color", "hiliteColor"]]) {
     const color = byId(picker);
     byId(button).onclick = () => command(action, color.value);
-    color.onchange = () => command(action, color.value);
+    byId(button).style.setProperty("--ink", color.value);
+    color.onchange = () => {
+      byId(button).style.setProperty("--ink", color.value);
+      command(action, color.value);
+    };
   }
   byId("align").onchange = ({target}) => { if (target.value) command(target.value); target.value = ""; };
   byId("clear").onchange = ({target}) => {

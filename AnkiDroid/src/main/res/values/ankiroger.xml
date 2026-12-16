@@ -3,4 +3,5 @@
     <string name="ankiroger_visual_editor">Editor visual</string>
     <string name="ankiroger_note_details">Detalhes da nota</string>
     <string name="ankiroger_editor_unavailable">O editor não conseguiu ler o campo. Tente novamente.</string>
+    <string name="ankiroger_note_type">Tipo de nota · %1$s</string>
 </resources>
