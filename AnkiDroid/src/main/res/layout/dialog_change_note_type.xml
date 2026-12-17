@@ -170,7 +170,9 @@
                         android:layout_toStartOf="@id/to_dropdown_icon"
                         android:background="@null"
                         android:padding="0dp"
-                        android:minHeight="0dp" />
+                        android:minHeight="0dp"
+                        android:clickable="false"
+                        android:focusable="false" />
                 </RelativeLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
