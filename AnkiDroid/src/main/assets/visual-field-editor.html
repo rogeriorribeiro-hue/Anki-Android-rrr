@@ -132,28 +132,37 @@
     const template = document.createElement("template");
     template.innerHTML = html;
     for (const element of template.content.querySelectorAll("*")) {
+      const inEmbedded = Boolean(element.closest("svg,math,audio,video"));
+      const savedId = retainedContent && !inEmbedded ? element.getAttribute("id") : null;
+      const savedName = retainedContent && !inEmbedded ? element.getAttribute("name") : null;
       for (const {name} of Array.from(element.attributes)) {
-        if (/^on|^(id|name|contenteditable|autofocus|srcdoc|srcset|ping|action|formaction|is|data-editor-src|data-editor-content)$/i.test(name)) {
+        if (/^on|^(id|name|contenteditable|autofocus|srcdoc|srcset|ping|action|formaction|is|data-editor-src|data-editor-content|data-editor-id|data-editor-name)$/i.test(name)) {
           // Embedded content is retained below as inert source rather than rendered.
-          if (element.closest("svg,math,audio,video")) continue;
+          if (inEmbedded) continue;
           element.removeAttribute(name);
         }
       }
+      if (savedId !== null) element.dataset.editorId = savedId;
+      if (savedName !== null) element.dataset.editorName = savedName;
     }
     for (const element of template.content.querySelectorAll(
       "script,style,link,meta,base,iframe,frame,object,embed,form,button,input,select,textarea,template,svg,math,audio,video"
     )) {
       if (!template.content.contains(element)) continue;
-      if (retainedContent && element.matches("svg,math,audio,video")) {
+      if (retainedContent && element.matches("svg,math,audio,video,style")) {
         const id = String(retainedContent.size);
         retainedContent.set(id, element.outerHTML);
         const placeholder = document.createElement("span");
         placeholder.className = "retained-content";
         placeholder.contentEditable = "false";
         placeholder.dataset.editorContent = id;
-        placeholder.textContent = {
-          svg: "Imagem vetorial", math: "Equação", audio: "Áudio", video: "Vídeo",
-        }[element.localName];
+        if (element.localName === "style") {
+          placeholder.hidden = true;
+        } else {
+          placeholder.textContent = {
+            svg: "Imagem vetorial", math: "Equação", audio: "Áudio", video: "Vídeo",
+          }[element.localName];
+        }
         element.replaceWith(placeholder);
       } else {
         element.remove();
@@ -184,6 +193,14 @@
     for (const image of copy.querySelectorAll("img[data-editor-src]")) {
       image.setAttribute("src", image.dataset.editorSrc);
       delete image.dataset.editorSrc;
+    }
+    for (const element of copy.querySelectorAll("[data-editor-id]")) {
+      element.setAttribute("id", element.dataset.editorId);
+      delete element.dataset.editorId;
+    }
+    for (const element of copy.querySelectorAll("[data-editor-name]")) {
+      element.setAttribute("name", element.dataset.editorName);
+      delete element.dataset.editorName;
     }
     for (const placeholder of copy.querySelectorAll("[data-editor-content]")) {
       const template = document.createElement("template");
@@ -291,6 +308,22 @@
     const record = records[index];
     if (noteGeneration === generation && record && readDraft(record) !== html) showMode(record, record.htmlMode, html);
   };
+  window.insertAttachmentHtml = (noteGeneration, index, html) => {
+    const record = records[index];
+    if (noteGeneration !== generation || !record) return false;
+    activate(record);
+    if (record.htmlMode) {
+      const start = record.source.selectionStart ?? record.source.value.length;
+      const end = record.source.selectionEnd ?? record.source.value.length;
+      record.source.setRangeText(html, start, end, "end");
+      sendDraft(record);
+      return true;
+    }
+    const safe = document.createElement("div");
+    safe.append(makeInert(html, record.retainedContent));
+    command("insertHTML", safe.innerHTML);
+    return true;
+  };
 
   function switchMode(toHtml) {
     if (!active || active.htmlMode === toHtml) return;
@@ -299,8 +332,10 @@
     sendDraft();
   }
 
+  byId("attach").addEventListener("pointerdown", event => event.preventDefault());
   byId("attach").onclick = () => {
     if (active) {
+      rememberSelection();
       sendDraft();
       notify("attach", active);
     }
@@ -313,7 +348,7 @@
     const html = clipboard.getData("text/html");
     if (html) {
       const safe = document.createElement("div");
-      safe.append(makeInert(html));
+      safe.append(makeInert(html, active?.retainedContent));
       command("insertHTML", safe.innerHTML);
     } else {
       command("insertText", clipboard.getData("text/plain"));
@@ -376,13 +411,18 @@
     target.value = "";
   };
   byId("cloze").onclick = () => {
-    const text = restoreSelection().toString();
-    if (!text) return;
+    const browserSelection = restoreSelection();
+    if (!browserSelection.rangeCount || browserSelection.isCollapsed) return;
+    const range = browserSelection.getRangeAt(0);
+    const fragment = range.cloneContents();
+    if (!range.toString() && !fragment.querySelector("*")) return;
+    const container = document.createElement("div");
+    container.append(fragment);
     const largest = records
       .flatMap(record => Array.from((record.htmlMode ? record.source.value : record.field.textContent).matchAll(/\{\{c(\d+)::/g), match => Number(match[1])))
       .reduce((left, right) => Math.max(left, right), 0);
     nextCloze = Math.max(nextCloze, largest + 1);
-    command("insertText", "{{c" + nextCloze++ + "::" + text + "}}");
+    command("insertHTML", "{{c" + nextCloze++ + "::" + container.innerHTML + "}}");
   };
 
   function selectedLink(browserSelection) {

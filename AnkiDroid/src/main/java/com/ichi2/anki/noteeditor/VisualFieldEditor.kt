@@ -141,6 +141,15 @@ internal class VisualFieldEditor(
         if (loaded) evaluateJavascript("window.replaceField?.($generation, $index, ${JSONObject.quote(html)})")
     }
 
+    fun insertHtml(
+        index: Int,
+        html: String,
+    ): Boolean {
+        if (!loaded || index !in 0 until note.length()) return false
+        evaluateJavascript("window.insertAttachmentHtml?.($generation, $index, ${JSONObject.quote(html)})")
+        return true
+    }
+
     private fun renderNote() {
         if (loaded) evaluateJavascript("window.loadNote?.($note, $nextCloze, $generation)")
     }

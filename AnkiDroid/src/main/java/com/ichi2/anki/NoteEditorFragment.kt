@@ -1921,6 +1921,11 @@ class NoteEditorFragment :
         fieldEditText: EditText?,
         formattedValue: String?,
     ) {
+        if (usesVisualEditor && fieldEditText is FieldEditText && formattedValue != null &&
+            visualEditor?.insertHtml(fieldEditText.ord, formattedValue) == true
+        ) {
+            return
+        }
         if (fieldEditText!!.hasFocus()) {
             // Crashes if start > end, although this is fine for a selection via keyboard.
             val start = fieldEditText.selectionStart
@@ -2090,8 +2095,7 @@ class NoteEditorFragment :
                 getColUnsafe.media.dir,
                 onFieldChange = ::applyVisualFieldValue,
                 onAttach = { index ->
-                    editFieldAt(index)?.let { field ->
-                        field.setSelection(field.length())
+                    if (editFieldAt(index) != null) {
                         setEditorKeyboard(visible = false)
                         showMultimediaBottomSheet()
                         multimediaController.handleActions(index)
