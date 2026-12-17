@@ -22,6 +22,7 @@
   .menu-icon select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
   .menu-icon::after { content: ""; position: absolute; right: 2px; bottom: 9px; border: 3px solid transparent; border-top-color: currentColor; pointer-events: none; }
   .row svg { width: 24px; height: 24px; pointer-events: none; }
+  img.missing-media { max-width: 100%; height: auto; }
   .color-tool { display: inline-flex; align-items: center; border: 1px solid GrayText; border-radius: 7px; margin-inline: 2px; }
   .swatch { display: block; width: 22px; height: 22px; border: 1px solid CanvasText; background: var(--ink); }
   #mark .swatch { border-radius: 50%; }
@@ -166,6 +167,21 @@
         if (/^[^/:?#\\]+$/.test(src)) {
           let filename = src;
           try { filename = decodeURIComponent(src); } catch (_) {}
+          element.addEventListener("error", () => {
+            if (element.classList.contains("missing-media")) return;
+            element.classList.add("missing-media");
+            const safeName = filename.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+            element.alt = "Imagem ausente na mídia: " + filename;
+            element.src =
+              "data:image/svg+xml," +
+              encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="64">' +
+                  '<rect width="100%" height="100%" fill="#f2f2f2" stroke="#c33"/>' +
+                  '<text x="12" y="27" font-family="sans-serif" font-size="13" fill="#c33">Imagem ausente na mídia</text>' +
+                  '<text x="12" y="48" font-family="sans-serif" font-size="11" fill="#333">' + safeName + "</text>" +
+                "</svg>",
+              );
+          });
           element.src = "/media/" + encodeURIComponent(filename);
         } else if (!/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)) {
           element.removeAttribute("src");

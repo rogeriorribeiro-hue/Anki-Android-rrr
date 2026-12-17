@@ -178,7 +178,8 @@ internal class VisualFieldEditor(
     companion object {
         private const val HOST = "editor.ankiroger.invalid"
         private const val ORIGIN = "https://$HOST"
-        private val imageTypes = setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif")
+        private val imageTypes =
+            setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif", "image/svg+xml")
 
         fun isSupported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     }
