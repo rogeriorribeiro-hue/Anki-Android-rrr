@@ -59,17 +59,7 @@
         <button class="icon" id="mark" aria-label="Aplicar marca-texto"><span class="swatch"></span></button>
         <label class="color-picker" title="Escolher cor do marca-texto"><input id="mark-color" type="color" value="#fff680" aria-label="Escolher cor do marca-texto"></label>
       </span>
-      <span class="menu-icon" title="Limpar formatação"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14 13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H9z M7 10l9 8 M13 20h8"/></svg>
-      <select id="clear" aria-label="Escolher formatação para remover">
-        <option value="" hidden disabled selected>Limpar formatação</option>
-        <option value="all">Limpar toda a formatação</option>
-        <option value="color">Remover cor do texto</option>
-        <option value="background-color">Remover marca-texto</option>
-        <option value="bold">Remover negrito</option>
-        <option value="italic">Remover itálico</option>
-        <option value="underline">Remover sublinhado</option>
-      </select>
-      </span>
+      <button class="icon" id="clear" aria-label="Limpar toda a formatação"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14 13 4a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H9z M7 10l9 8 M13 20h8"/></svg></button>
       <button class="icon" data-command="insertUnorderedList" aria-label="Lista com pontos"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h1 M4 12h1 M4 18h1 M9 6h12 M9 12h12 M9 18h12"/></svg></button>
       <button class="icon" data-command="insertOrderedList" aria-label="Lista numerada"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h1v5 M2 9h4 M2 14q4-3 4 0l-4 5h4 M10 7h11 M10 16h11"/></svg></button>
       <span class="menu-icon" title="Alinhar parágrafo"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18 M3 10h12 M3 15h18 M3 20h12"/></svg>
@@ -467,17 +457,7 @@
     };
   }
   byId("align").onchange = ({target}) => { if (target.value) command(target.value); target.value = ""; };
-  byId("clear").onchange = ({target}) => {
-    const style = target.value;
-    if (style === "all") command("removeFormat");
-    if (style === "color") command("foreColor", getComputedStyle(field).color);
-    if (style === "background-color") command("hiliteColor", "transparent");
-    if (["bold", "italic", "underline"].includes(style)) {
-      restoreSelection();
-      if (document.queryCommandState(style)) command(style);
-    }
-    target.value = "";
-  };
+  byId("clear").onclick = () => command("removeFormat");
   byId("cloze").onclick = () => {
     const browserSelection = restoreSelection();
     if (!browserSelection.rangeCount || browserSelection.isCollapsed) return;

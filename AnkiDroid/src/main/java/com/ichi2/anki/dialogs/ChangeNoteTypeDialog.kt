@@ -704,20 +704,19 @@ private fun createMappingRow(
 private fun FragmentActivity.changeNoteType(
     viewModel: ChangeNoteTypeViewModel,
     draftHost: ChangeNoteTypeDialog.DraftHost?,
-) =
-    this.launchCatchingRequiringOneWaySync {
-        try {
-            if (draftHost?.saveDraftForConversion() == false) return@launchCatchingRequiringOneWaySync
-            val notesUpdated =
-                withProgress {
-                    viewModel.executeChangeNoteTypeAsync().await()
-                }
-            val message = TR.browsingNotesUpdated(notesUpdated)
-            showSnackbar(message, Snackbar.LENGTH_SHORT)
-        } catch (ex: ChangeNoteTypeException) {
-            showError(ex.kind.toString(this), crashReportData = null)
-        }
+) = this.launchCatchingRequiringOneWaySync {
+    try {
+        if (draftHost?.saveDraftForConversion() == false) return@launchCatchingRequiringOneWaySync
+        val notesUpdated =
+            withProgress {
+                viewModel.executeChangeNoteTypeAsync().await()
+            }
+        val message = TR.browsingNotesUpdated(notesUpdated)
+        showSnackbar(message, Snackbar.LENGTH_SHORT)
+    } catch (ex: ChangeNoteTypeException) {
+        showError(ex.kind.toString(this), crashReportData = null)
     }
+}
 
 @VisibleForTesting
 fun ChangeNoteTypeException.Kind.toString(context: Context): String =
