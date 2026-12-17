@@ -321,8 +321,7 @@
     }
     const safe = document.createElement("div");
     safe.append(makeInert(html, record.retainedContent));
-    command("insertHTML", safe.innerHTML);
-    return true;
+    return !!safe.innerHTML && command("insertHTML", safe.innerHTML);
   };
 
   function switchMode(toHtml) {
@@ -340,6 +339,74 @@
       notify("attach", active);
     }
   };
+  // Clipboard fragments are external. Only retain passive presentation markup,
+  // including inside embedded objects, before makeInert stores their source.
+  const clipboardTags = {
+    "http://www.w3.org/1999/xhtml": new Set(("a abbr b big blockquote br caption center code col colgroup dd del div dl dt em font h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q s small span strong sub sup table tbody td th thead tfoot tr u ul audio video source").split(" ")),
+    "http://www.w3.org/1998/Math/MathML": new Set(("math semantics mrow mi mn mo mtext mspace ms mfrac msqrt mroot mstyle merror mpadded mphantom mfenced menclose msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd").split(" ")),
+    "http://www.w3.org/2000/svg": new Set(("svg g path rect circle ellipse line polyline polygon text tspan title desc").split(" ")),
+  };
+  const clipboardAttributes = new Set(("alt title dir lang colspan rowspan start width height display mathvariant mathsize " +
+    "linethickness stretchy fence separator accent accentunder columnalign rowalign columnspan " +
+    "viewBox preserveAspectRatio d x y x1 y1 x2 y2 cx cy r rx ry points stroke-width transform controls").split(" "));
+  const clipboardStyles = ["color", "background-color", "font-weight", "font-style", "font-size",
+    "text-decoration-line", "text-align", "vertical-align", "white-space"];
+  function safeMediaSource(value) {
+    return /^[^/:?#\\\s][^/:?#\\]*$/.test(value) && !/[\x00-\x1f\x7f%]/.test(value) ||
+      /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(value);
+  }
+
+  let clipboardSequence = 0;
+  function cleanClipboard(html) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    // Give anchors private names, including after the fragment is saved.
+    const anchors = new Map();
+    const prefix = "anki-paste-" + Date.now() + "-" + (++clipboardSequence) + "-";
+    for (const el of template.content.querySelectorAll("[id],a[name]")) {
+      for (const name of [el.getAttribute("id"), el.localName === "a" && el.getAttribute("name")]) {
+        if (name && !anchors.has(name)) anchors.set(name, prefix + anchors.size);
+      }
+    }
+    // Process descendants before unwrapping unsupported HTML containers.
+    for (const el of Array.from(template.content.querySelectorAll("*")).reverse()) {
+      const tag = el.localName;
+      const allowed = clipboardTags[el.namespaceURI];
+      if (!allowed?.has(tag)) {
+        if (el.namespaceURI === "http://www.w3.org/1999/xhtml" &&
+            !/^(script|style|template|iframe|object|embed|noscript|textarea|title|xmp|plaintext|noembed|noframes)$/.test(tag)) {
+          el.replaceWith(...Array.from(el.childNodes));
+        } else {
+          el.remove();
+        }
+        continue;
+      }
+      const styles = [];
+      for (const prop of clipboardStyles) {
+        const value = el.style?.getPropertyValue(prop);
+        if (value && /^[a-z0-9#.,% ()+/-]+$/i.test(value) && !/(?:url|var|env|attr)\s*\(/i.test(value)) styles.push([prop, value]);
+      }
+      for (const attr of Array.from(el.attributes)) {
+        const {name, value} = attr;
+        if (!attr.namespaceURI && (name === "id" || (tag === "a" && name === "name")) && anchors.has(value)) {
+          el.setAttribute(name, anchors.get(value));
+          continue;
+        }
+        if (tag === "a" && name === "href" && value.startsWith("#") && anchors.has(value.slice(1))) {
+          el.setAttribute("href", "#" + anchors.get(value.slice(1)));
+          continue;
+        }
+        if (!attr.namespaceURI && (clipboardAttributes.has(name) ||
+            (tag === "a" && name === "href" && safeLink(value)) ||
+            (["img", "audio", "video", "source"].includes(tag) && name === "src" && safeMediaSource(value)) ||
+            (["fill", "stroke", "color", "mathcolor", "mathbackground"].includes(name) && /^(?:#[0-9a-f]{3,8}|[a-z]+)$/i.test(value)))) continue;
+        el.removeAttributeNode(attr);
+      }
+      for (const [prop, value] of styles) el.style.setProperty(prop, value);
+    }
+    return template.innerHTML;
+  }
+
   function pasteVisual(event) {
     const clipboard = event.clipboardData;
     if (!clipboard) return;
@@ -348,8 +415,8 @@
     const html = clipboard.getData("text/html");
     if (html) {
       const safe = document.createElement("div");
-      safe.append(makeInert(html, active?.retainedContent));
-      command("insertHTML", safe.innerHTML);
+      safe.append(makeInert(cleanClipboard(html), active?.retainedContent));
+      if (safe.hasChildNodes()) command("insertHTML", safe.innerHTML);
     } else {
       command("insertText", clipboard.getData("text/plain"));
     }
@@ -377,11 +444,12 @@
   }
 
   function command(name, value = null) {
-    if (!active || active.htmlMode) return;
+    if (!active || active.htmlMode) return false;
     const browserSelection = restoreSelection();
-    document.execCommand(name, false, value);
+    if (!document.execCommand(name, false, value)) return false;
     if (browserSelection.rangeCount) selection = browserSelection.getRangeAt(0).cloneRange();
     sendDraft();
+    return true;
   }
 
   for (const button of tools.querySelectorAll("button")) {

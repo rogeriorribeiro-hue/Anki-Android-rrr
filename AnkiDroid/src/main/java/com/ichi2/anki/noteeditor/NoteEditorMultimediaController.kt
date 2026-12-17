@@ -15,6 +15,7 @@ import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.CommonString
 import com.ichi2.anki.MediaRegistration
 import com.ichi2.anki.NoteEditorFragment
+import com.ichi2.anki.R
 import com.ichi2.anki.common.annotations.NeedsTest
 import com.ichi2.anki.compat.CompatHelper.Companion.getSerializableCompat
 import com.ichi2.anki.exception.MediaSizeLimitExceededException
@@ -51,6 +52,7 @@ internal class NoteEditorMultimediaController(
     private var actionJob: Job? = null
 
     private val mediaImports = mutableListOf<Job>()
+    private var insertionFailed = false
 
     private val galleryPicker =
         NoteEditorGalleryPicker(fragment) { fieldIndex, imageUri ->
@@ -252,7 +254,8 @@ internal class NoteEditorMultimediaController(
                 showError = { type -> fragment.showSnackbar(type.toHumanReadableString(context)) },
             ) ?: return false
 
-        fragment.insertStringInField(editText, mediaTag)
+        mediaImports.removeAll { it.isCompleted }
+        mediaImports += fragment.launchCatchingTask { confirmInsertion(editText, mediaTag) }
         return true
     }
 
@@ -266,10 +269,24 @@ internal class NoteEditorMultimediaController(
         }
     }
 
-    suspend fun awaitMediaImports() {
-        val pendingImports = mediaImports.filter { it.isActive }
-        if (pendingImports.isEmpty()) return
-        fragment.withProgress { pendingImports.joinAll() }
+    private suspend fun confirmInsertion(
+        field: EditText?,
+        html: String,
+    ): Boolean {
+        if (field != null && fragment.insertMediaInField(field, html)) return true
+        insertionFailed = true
+        fragment.showSnackbar(R.string.ankiroger_attachment_unconfirmed)
+        return false
+    }
+
+    suspend fun awaitMediaImports(): Boolean {
+        while (mediaImports.any { it.isActive }) {
+            val pendingImports = mediaImports.filter { it.isActive }
+            fragment.withProgress { pendingImports.joinAll() }
+        }
+        val confirmed = !insertionFailed
+        insertionFailed = false
+        return confirmed
     }
 
     /**
@@ -288,20 +305,21 @@ internal class NoteEditorMultimediaController(
         mediaImports +=
             fragment.launchCatchingTask {
                 try {
+                    val targetField = fragment.editFieldAt(index)
                     // Import field media before setting formattedValue so media paths
                     // reflect the checksum when names collide.
                     withCol {
                         NoteService.importMediaToDirectory(this, field, skipSizeCheck = skipSizeCheck)
                     }
 
-                    val fieldEditText = fragment.editFieldAt(index) ?: return@launchCatchingTask
+                    val fieldEditText = targetField?.takeIf { it === fragment.editFieldAt(index) }
                     val formattedValue = field.formattedValue
                     // An empty media result must not replace selected text or mark the note changed.
                     if (field.type != EFieldType.TEXT && formattedValue.isNullOrEmpty()) return@launchCatchingTask
                     if (field.type === EFieldType.TEXT) {
-                        fieldEditText.setText(formattedValue)
-                    } else if (fieldEditText.text != null) {
-                        fragment.insertStringInField(fieldEditText, formattedValue)
+                        fieldEditText?.setText(formattedValue) ?: return@launchCatchingTask
+                    } else if (!confirmInsertion(fieldEditText, formattedValue ?: return@launchCatchingTask)) {
+                        return@launchCatchingTask
                     }
                     fragment.markMultimediaChanged()
                 } catch (e: MediaSizeLimitExceededException) {

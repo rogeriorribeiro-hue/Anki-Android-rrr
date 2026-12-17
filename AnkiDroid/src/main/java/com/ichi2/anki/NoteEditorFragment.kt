@@ -1376,8 +1376,7 @@ class NoteEditorFragment :
     @NeedsTest("14664: 'first field must not be empty' no longer applies after saving the note")
     @KotlinCleanup("fix !! on oldNoteType/newNoteType")
     suspend fun saveNote() {
-        if (!flushVisualEditor()) return
-        multimediaController.awaitMediaImports()
+        if (!multimediaController.awaitMediaImports() || !flushVisualEditor()) return
         if (selectedTags == null) {
             selectedTags = ArrayList(0)
         }
@@ -1419,8 +1418,7 @@ class NoteEditorFragment :
     }
 
     override suspend fun saveDraftForConversion(): Boolean {
-        if (!flushVisualEditor()) return false
-        multimediaController.awaitMediaImports()
+        if (!multimediaController.awaitMediaImports() || !flushVisualEditor()) return false
         persistExistingNote(forConversion = true)
         return true
     }
@@ -1756,7 +1754,7 @@ class NoteEditorFragment :
     @NeedsTest("cards with a cloze notetype but no cloze in fields are previewed as empty card")
     @NeedsTest("clozes that don't start at '1' are correctly displayed")
     suspend fun performPreview() {
-        if (!flushVisualEditor()) return
+        if (!multimediaController.awaitMediaImports() || !flushVisualEditor()) return
         val fields = prepareNoteFields()
         val tags = selectedTags ?: mutableListOf()
 
@@ -1915,17 +1913,24 @@ class NoteEditorFragment :
         requestTemplateEditLauncher.launch(intent)
     }
 
+    internal suspend fun insertMediaInField(
+        field: EditText,
+        html: String,
+    ): Boolean {
+        if (usesVisualEditor && field is FieldEditText) {
+            val editor = visualEditor ?: return false
+            return withTimeoutOrNull(3_000) { editor.insertHtml(field.ord, html) } == true
+        }
+        insertStringInField(field, html)
+        return true
+    }
+
     /** Appends a string at the selection point, or appends to the end if not in focus  */
     @VisibleForTesting
     fun insertStringInField(
         fieldEditText: EditText?,
         formattedValue: String?,
     ) {
-        if (usesVisualEditor && fieldEditText is FieldEditText && formattedValue != null &&
-            visualEditor?.insertHtml(fieldEditText.ord, formattedValue) == true
-        ) {
-            return
-        }
         if (fieldEditText!!.hasFocus()) {
             // Crashes if start > end, although this is fine for a selection via keyboard.
             val start = fieldEditText.selectionStart
